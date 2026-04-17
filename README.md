@@ -57,6 +57,17 @@ The current internal auth flow is also working locally end to end:
 
 Use [docs/build-next.md](C:/Users/ianlo/OneDrive/Documents/New%20project/docs/build-next.md) for the recommended implementation order from here.
 
+## Verification
+
+For the current admin feedback and control-tower coverage, run:
+
+- `npm run verify:admin`
+- `npm run verify:admin-live`
+
+`verify:admin` covers the deterministic checks: web typecheck, web tests, and gateway workflow tests.
+
+`verify:admin-live` adds the live admin smoke suite on top when the local web and gateway services are already running and healthy.
+
 ## Local Infrastructure
 
 `infra/docker-compose.yml` provides a local starting stack for:
