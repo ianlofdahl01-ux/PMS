@@ -1,0 +1,12 @@
+{
+  "name": "@pharmacy/web",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "node --experimental-strip-types app/pharmacist/feedback.test.mjs && node --experimental-strip-types app/admin/feedback.test.mjs && node --experimental-strip-types app/admin/queue-filter.test.mjs"
+  }
+}

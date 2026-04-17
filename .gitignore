@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.next/
+.turbo/
+.env
+.env.local
+coverage/
+*.log
+data/
+postgresql_18.exe
+.codex-logs/
+env
+BACKUP FILE.txt

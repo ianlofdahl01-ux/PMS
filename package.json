@@ -1,0 +1,35 @@
+{
+  "name": "pharmacy-platform",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace apps/web run dev",
+    "dev:gateway": "npm --workspace services/api-gateway run dev",
+    "dev:test-email-provider": "npm --workspace services/test-email-provider run dev",
+    "dev:patient": "npm --workspace services/patient-service run dev",
+    "dev:prescription": "npm --workspace services/prescription-service run dev",
+    "build": "npm run build --workspaces",
+    "lint": "npm run lint --workspaces",
+    "test": "npm run test --workspaces",
+    "smoke:admin-feedback": "node scripts/smoke-admin-feedback.mjs"
+  },
+  "dependencies": {
+    "next": "^15.3.0",
+    "pg": "^8.16.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "@types/pg": "^8.15.2",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}

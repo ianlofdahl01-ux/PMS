@@ -1,0 +1,24 @@
+export type NotificationRecord = {
+  id: string;
+  eventId: string;
+  sourceEventType: string;
+  relatedPrescriptionId?: string;
+  channel: "in_app" | "email" | "sms";
+  recipientId: string;
+  recipientAddress: string;
+  message: string;
+  status: "generated" | "pending" | "sent" | "delivered" | "failed" | "skipped";
+  provider: "in_app" | "console-email" | "console-sms" | "generic-email" | "generic-sms";
+  attemptCount: number;
+  maxAttempts: number;
+  providerMessageId?: string;
+  lastError?: string;
+  lastAttemptAt?: string;
+  nextRetryAt?: string;
+  deliveredAt?: string;
+  lastWebhookAt?: string;
+  readAt?: string;
+  dismissedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+};
