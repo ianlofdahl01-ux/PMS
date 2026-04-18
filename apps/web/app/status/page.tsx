@@ -527,6 +527,9 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                 <p className="eyebrow">{currentPatientAction.eyebrow}</p>
                 <p>{currentPatientAction.summary}</p>
                 <p>{currentPatientAction.detail}</p>
+                {"responseReceived" in currentPatientAction ? (
+                  <p>Last message received: {currentPatientAction.responseReceived}</p>
+                ) : null}
                 <p className="actionCardLinkRow">
                   <a
                     href={buildStatusPageHref({
@@ -544,19 +547,21 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                     Open relevant updates
                   </a>
                 </p>
-                <form action={submitPatientResponse} className="form">
-                  <input type="hidden" name="prescriptionId" value={prescription.id} />
-                  <input type="hidden" name="patientName" value={patientName} />
-                  <label>
-                    {currentPatientAction.responseLabel}
-                    <textarea
-                      name="message"
-                      rows={4}
-                      placeholder={currentPatientAction.responsePlaceholder}
-                    />
-                  </label>
-                  <button type="submit">{currentPatientAction.submitLabel}</button>
-                </form>
+                {"responseLabel" in currentPatientAction ? (
+                  <form action={submitPatientResponse} className="form">
+                    <input type="hidden" name="prescriptionId" value={prescription.id} />
+                    <input type="hidden" name="patientName" value={patientName} />
+                    <label>
+                      {currentPatientAction.responseLabel}
+                      <textarea
+                        name="message"
+                        rows={4}
+                        placeholder={currentPatientAction.responsePlaceholder}
+                      />
+                    </label>
+                    <button type="submit">{currentPatientAction.submitLabel}</button>
+                  </form>
+                ) : null}
               </article>
             ) : null}
             {delayCopy ? (

@@ -183,6 +183,23 @@ async function run() {
     });
     assert.equal(patientReply.response.status, 200);
 
+    const lookupAfterPatientReply = await postJson(`${apiBaseUrl}/patient-prescriptions/lookup`, {
+      prescriptionId,
+      dateOfBirth: "1988-07-04"
+    });
+    assert.equal(lookupAfterPatientReply.response.status, 200);
+    assert.equal(lookupAfterPatientReply.payload.prescription.workflowState, "pending");
+    assert.equal(lookupAfterPatientReply.payload.prescription.workflowStateReason, undefined);
+    assert.equal(lookupAfterPatientReply.payload.prescription.patientFacingAsk, undefined);
+    assert.equal(
+      lookupAfterPatientReply.payload.timeline[lookupAfterPatientReply.payload.timeline.length - 1]?.kind,
+      "patient_response"
+    );
+    assert.equal(
+      lookupAfterPatientReply.payload.timeline[lookupAfterPatientReply.payload.timeline.length - 1]?.message,
+      "My delivery address is confirmed."
+    );
+
     const refillRequest = await postJson(`${apiBaseUrl}/prescriptions/${prescriptionId}/refill-request`, {
       dateOfBirth: "1988-07-04",
       quantity: 60,

@@ -118,6 +118,38 @@ run("buildCurrentPatientAction creates a payment follow-up card for payment outr
   assert.match(action?.detail ?? "", /best phone number and time/i);
 });
 
+run("buildCurrentPatientAction swaps to a received card after the patient reply is submitted", () => {
+  const statusView = buildStatusView();
+  statusView.prescription.workflowState = "pending";
+  statusView.prescription.workflowStateReason = undefined;
+  statusView.timeline = [
+    {
+      kind: "workflow",
+      occurredAt: "2026-04-05T12:00:00.000Z",
+      title: "Patient response needed",
+      description: "The pharmacy team still needs one more response from you.",
+      workflowState: "paused",
+      reason: "patient_response",
+      note: "Please confirm your delivery address."
+    },
+    {
+      kind: "patient_response",
+      occurredAt: "2026-04-05T12:30:00.000Z",
+      title: "Patient response received",
+      description: "Your response was sent to the pharmacy team for review.",
+      message: "My delivery address is confirmed."
+    }
+  ];
+
+  const action = buildCurrentPatientAction(statusView);
+
+  assert.equal(action?.kind, "response_received");
+  assert.equal(action?.timelineChapter, "progress");
+  assert.match(action?.summary ?? "", /response was received/i);
+  assert.match(action?.detail ?? "", /reviewing your update/i);
+  assert.equal(action?.responseReceived, "My delivery address is confirmed.");
+});
+
 run("buildCurrentPatientAction returns null when there is no supported patient action", () => {
   const statusView = buildStatusView();
   statusView.prescription.workflowStateReason = "shipment_exception";

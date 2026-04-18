@@ -4,6 +4,62 @@ function getLatestTimelineEntry(timeline, predicate) {
     .find(predicate);
 }
 
+function getLatestPatientResponseAcknowledgement(statusView) {
+  const { prescription, timeline } = statusView;
+
+  if (prescription.workflowStateReason === "patient_response") {
+    return null;
+  }
+
+  const latestPatientResponse = getLatestTimelineEntry(
+    timeline,
+    (entry) => entry.kind === "patient_response"
+  );
+
+  if (!latestPatientResponse) {
+    return null;
+  }
+
+  const hasLaterTimelineUpdate = timeline.some(
+    (entry) => Date.parse(entry.occurredAt) > Date.parse(latestPatientResponse.occurredAt)
+  );
+
+  if (hasLaterTimelineUpdate) {
+    return null;
+  }
+
+  const latestWaitingContext = getLatestTimelineEntry(timeline, (entry) => {
+    if (Date.parse(entry.occurredAt) > Date.parse(latestPatientResponse.occurredAt)) {
+      return false;
+    }
+
+    return (
+      (entry.kind === "workflow" &&
+        (entry.reason === "patient_response" || entry.reason === "payment_outreach")) ||
+      (entry.kind === "shipment_resolution" && entry.resolution === "patient_action_required")
+    );
+  });
+
+  const timelineChapter =
+    latestWaitingContext?.kind === "shipment_resolution" ? "shipment_recovery" : "progress";
+  const summary =
+    latestWaitingContext?.kind === "shipment_resolution"
+      ? "Your delivery confirmation was received and sent back to the pharmacy team."
+      : latestWaitingContext?.kind === "workflow" && latestWaitingContext.reason === "payment_outreach"
+        ? "Your payment update was received and sent to the pharmacy team."
+        : "Your response was received and sent to the pharmacy team.";
+
+  return {
+    kind: "response_received",
+    title: "Response received",
+    eyebrow: "Under pharmacist review",
+    summary,
+    detail: `Submitted ${new Date(latestPatientResponse.occurredAt).toLocaleString()}. The pharmacy team is reviewing your update and will post the next step here.`,
+    timelineChapter,
+    responseReceived: latestPatientResponse.message
+  };
+}
+
 export function getPatientActionAsk(prescription, fallback) {
   return prescription.patientFacingAsk || fallback;
 }
@@ -118,6 +174,7 @@ export function buildCurrentPatientAction(statusView) {
     buildPatientResponseAction(statusView) ||
     buildShipmentAction(statusView) ||
     buildPaymentAction(statusView) ||
+    getLatestPatientResponseAcknowledgement(statusView) ||
     null
   );
 }

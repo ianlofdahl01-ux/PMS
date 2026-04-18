@@ -235,6 +235,37 @@ run("buildTimelineChapterSummary prefers the structured patient ask for action-r
   assert.match(summary?.nextStep ?? "", /building security after 5 PM/i);
 });
 
+run("buildTimelineChapterSummary shows received copy after a patient reply", () => {
+  const statusView = buildStatusView();
+  statusView.prescription.workflowState = "pending";
+  statusView.prescription.workflowStateReason = undefined;
+  statusView.timeline = [
+    {
+      kind: "workflow",
+      occurredAt: "2026-04-07T10:00:00.000Z",
+      title: "Patient response needed",
+      description: "The pharmacy team still needs one more response from you.",
+      workflowState: "paused",
+      reason: "patient_response",
+      note: "Need confirmation of the delivery address."
+    },
+    {
+      kind: "patient_response",
+      occurredAt: "2026-04-07T10:30:00.000Z",
+      title: "Patient response received",
+      description: "Your response was sent to the pharmacy team for review.",
+      message: "My delivery address is confirmed."
+    }
+  ];
+
+  const chapter = buildTimelineChapters(statusView)[0];
+  const summary = buildTimelineChapterSummary(chapter, statusView.prescription);
+
+  assert.equal(summary?.requiresPatientAction, false);
+  assert.equal(summary?.currentIssue, "Your response has been received.");
+  assert.match(summary?.nextStep ?? "", /reviewing your update now/i);
+});
+
 run("buildStatusPageHref preserves context and includes timeline chapter filter", () => {
   const href = buildStatusPageHref({
     prescriptionId: "rx-123",

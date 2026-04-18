@@ -118,6 +118,29 @@ function getProgressSummaryForReason(reason) {
   }
 }
 
+function getProgressSummaryForEntry(entry, prescription) {
+  if (entry.kind === "patient_response") {
+    return {
+      currentIssue: "Your response has been received.",
+      nextStep:
+        prescription?.workflowState === "pending"
+          ? "A pharmacist is reviewing your update now and will post the next step here."
+          : "The pharmacy team is reviewing your update and will post the next step here.",
+      requiresPatientAction: false
+    };
+  }
+
+  if (entry.kind === "workflow") {
+    return getProgressSummaryForReason(entry.reason);
+  }
+
+  return {
+    currentIssue: "Prescription progress",
+    nextStep: "Watch this chapter for the next milestone or response update.",
+    requiresPatientAction: false
+  };
+}
+
 function getShipmentRecoverySummary(entry) {
   switch (entry.kind) {
     case "shipment_resolution":
@@ -408,14 +431,7 @@ export function buildTimelineChapterSummary(chapter, prescription) {
 
   switch (chapter.id) {
     case "progress": {
-      const progressSummary =
-        latestEntry.kind === "workflow"
-          ? getProgressSummaryForReason(latestEntry.reason)
-          : {
-              currentIssue: "Prescription progress",
-              nextStep: "Watch this chapter for the next milestone or response update.",
-              requiresPatientAction: false
-            };
+      const progressSummary = getProgressSummaryForEntry(latestEntry, prescription);
 
       return {
         currentIssue: progressSummary.currentIssue,
