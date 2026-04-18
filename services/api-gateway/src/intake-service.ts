@@ -2044,21 +2044,36 @@ export async function recordPatientResponse(
     return null;
   }
 
-  if (prescription.workflowStateReason !== "patient_response") {
-    throw new Error("This prescription is not currently waiting on a patient response.");
+  const acceptsPatientPortalReply =
+    prescription.workflowStateReason === "patient_response" ||
+    prescription.workflowStateReason === "payment_outreach" ||
+    (
+      prescription.workflowStateReason === "shipment_exception" &&
+      prescription.shipmentResolution === "patient_action_required"
+    );
+
+  if (!acceptsPatientPortalReply) {
+    throw new Error("This prescription is not currently waiting on patient input.");
   }
 
   const previousWorkflowState = prescription.workflowState;
   const respondedAt = new Date().toISOString();
+  const trimmedMessage = message.trim();
+  const outreachResolutionNote =
+    prescription.workflowStateReason === "shipment_exception"
+      ? "Patient sent delivery confirmation through the status page."
+      : prescription.workflowStateReason === "payment_outreach"
+        ? "Patient sent payment follow-up through the status page."
+        : "Patient replied through the status page.";
 
   const updatedPrescription = await updatePrescriptionWorkflow(prescriptionId, {
     workflowState: "pending",
     updatedBy: "patient",
-    note: `Patient replied: ${message.trim()}`
+    note: `Patient replied: ${trimmedMessage}`
   });
   await updatePrescriptionOutreachResolution(prescriptionId, {
     resolution: "resolved_after_reply",
-    note: "Patient replied through the status page.",
+    note: outreachResolutionNote,
     resolvedAt: respondedAt,
     resolvedBy: "patient"
   });
@@ -2068,14 +2083,14 @@ export async function recordPatientResponse(
       eventType: "prescription.outreach_resolved",
       aggregateType: "prescription",
       aggregateId: prescriptionId,
-      payload: {
-        prescriptionId,
-        patientId: prescription.patientId,
-        resolution: "resolved_after_reply",
-        note: "Patient replied through the status page.",
-        channel: "portal",
-        resolvedAt: respondedAt,
-        resolvedBy: "patient"
+        payload: {
+          prescriptionId,
+          patientId: prescription.patientId,
+          resolution: "resolved_after_reply",
+          note: outreachResolutionNote,
+          channel: "portal",
+          resolvedAt: respondedAt,
+          resolvedBy: "patient"
       }
     });
 
@@ -2083,26 +2098,27 @@ export async function recordPatientResponse(
       eventType: "prescription.patient_responded",
       aggregateType: "prescription",
       aggregateId: prescriptionId,
-      payload: {
-        prescriptionId,
-        patientId: prescription.patientId,
-        previousWorkflowState,
-        message: message.trim(),
-        respondedAt
-      }
-    });
+        payload: {
+          prescriptionId,
+          patientId: prescription.patientId,
+          previousWorkflowState,
+          message: trimmedMessage,
+          respondedAt
+        }
+      });
 
     await recordAuditEvent({
       actorId: prescription.patientId,
       actorRole: "user",
-      action: "prescription.patient_responded",
-      targetType: "prescription",
-      targetId: prescriptionId,
-      details: {
-        previousWorkflowState,
-        message: message.trim()
-      }
-    });
+        action: "prescription.patient_responded",
+        targetType: "prescription",
+        targetId: prescriptionId,
+        details: {
+          previousWorkflowStateReason: prescription.workflowStateReason ?? "",
+          previousWorkflowState,
+          message: trimmedMessage
+        }
+      });
   }
 
   return updatedPrescription;

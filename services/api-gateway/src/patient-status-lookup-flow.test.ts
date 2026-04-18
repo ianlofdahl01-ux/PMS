@@ -356,6 +356,114 @@ async function run() {
     const timelinePayload = await timelineResponse.json();
     assert.ok(Array.isArray(timelinePayload.timeline));
     assert.ok(timelinePayload.timeline.length >= 5);
+
+    const shipmentInput = await postJson(`${apiBaseUrl}/intake`, {
+      firstName: "Jordan",
+      lastName: "Shipment",
+      email: "jordan.shipment@example.com",
+      phone: "555-0600",
+      dateOfBirth: "1992-03-11",
+      insurancePayerName: "Aetna",
+      insuranceMemberId: "MEM-SHIP-001",
+      medicationName: "Dupilumab 300 mg",
+      quantity: 2,
+      prescriptionNotes: "Shipment patient follow-up flow"
+    });
+    assert.equal(shipmentInput.response.status, 201);
+    const shipmentPrescriptionId = shipmentInput.payload.prescription.id as string;
+
+    const shippedForFollowUp = await patchJson(
+      `${apiBaseUrl}/prescriptions/${shipmentPrescriptionId}/status`,
+      {
+        status: "shipped",
+        note: "Shipment handed off to UPS.",
+        shipmentCarrier: "UPS",
+        trackingNumber: "1ZSHIPMENTFLOW",
+        estimatedDeliveryDate: "2026-04-22"
+      },
+      token
+    );
+    assert.equal(shippedForFollowUp.response.status, 200);
+
+    const shipmentNeedsPatient = await postJson(
+      `${apiBaseUrl}/prescriptions/${shipmentPrescriptionId}/shipment-resolution`,
+      {
+        shipmentIssueSubtype: "delivery_failed",
+        resolution: "patient_action_required",
+        channel: "carrier_portal",
+        note: "Carrier needs updated delivery instructions.",
+        patientFacingAsk: "Please confirm the gate code and whether someone can sign tomorrow."
+      },
+      token
+    );
+    assert.equal(shipmentNeedsPatient.response.status, 200);
+
+    const shipmentReply = await postJson(`${apiBaseUrl}/prescriptions/${shipmentPrescriptionId}/patient-response`, {
+      message: "Use gate code 2468 and my concierge can sign tomorrow afternoon."
+    });
+    assert.equal(shipmentReply.response.status, 200);
+    assert.equal(shipmentReply.payload.workflowState, "pending");
+    assert.equal(shipmentReply.payload.workflowStateReason, undefined);
+
+    const shipmentLookupAfterReply = await postJson(`${apiBaseUrl}/patient-prescriptions/lookup`, {
+      prescriptionId: shipmentPrescriptionId,
+      dateOfBirth: "1992-03-11"
+    });
+    assert.equal(shipmentLookupAfterReply.response.status, 200);
+    assert.ok(
+      shipmentLookupAfterReply.payload.timeline.some(
+        (entry: { kind: string; message?: string }) =>
+          entry.kind === "patient_response" &&
+          entry.message === "Use gate code 2468 and my concierge can sign tomorrow afternoon."
+      )
+    );
+
+    const paymentInput = await postJson(`${apiBaseUrl}/intake`, {
+      firstName: "Casey",
+      lastName: "Payment",
+      email: "casey.payment@example.com",
+      phone: "555-0700",
+      dateOfBirth: "1985-09-19",
+      insurancePayerName: "UnitedHealthcare",
+      insuranceMemberId: "MEM-PAY-001",
+      medicationName: "Semaglutide 1 mg",
+      quantity: 1,
+      prescriptionNotes: "Payment outreach patient follow-up flow"
+    });
+    assert.equal(paymentInput.response.status, 201);
+    const paymentPrescriptionId = paymentInput.payload.prescription.id as string;
+
+    const paymentOutreach = await patchJson(
+      `${apiBaseUrl}/prescriptions/${paymentPrescriptionId}/workflow-state`,
+      {
+        workflowState: "blocked",
+        reason: "payment_outreach",
+        note: "Waiting on updated card details from the patient.",
+        patientFacingAsk: "Please confirm the best phone number and time for payment follow-up."
+      },
+      token
+    );
+    assert.equal(paymentOutreach.response.status, 200);
+
+    const paymentReply = await postJson(`${apiBaseUrl}/prescriptions/${paymentPrescriptionId}/patient-response`, {
+      message: "Call me at 555-0700 after 4 PM and I can provide the new HSA card."
+    });
+    assert.equal(paymentReply.response.status, 200);
+    assert.equal(paymentReply.payload.workflowState, "pending");
+    assert.equal(paymentReply.payload.workflowStateReason, undefined);
+
+    const paymentLookupAfterReply = await postJson(`${apiBaseUrl}/patient-prescriptions/lookup`, {
+      prescriptionId: paymentPrescriptionId,
+      dateOfBirth: "1985-09-19"
+    });
+    assert.equal(paymentLookupAfterReply.response.status, 200);
+    assert.ok(
+      paymentLookupAfterReply.payload.timeline.some(
+        (entry: { kind: string; message?: string }) =>
+          entry.kind === "patient_response" &&
+          entry.message === "Call me at 555-0700 after 4 PM and I can provide the new HSA card."
+      )
+    );
   });
 }
 
