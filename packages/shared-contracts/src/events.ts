@@ -49,6 +49,8 @@ export type AuditLogEntry = {
     | "prescription.insurance_resolved"
     | "prescription.outreach_attempt_logged"
     | "prescription.outreach_resolved"
+    | "prescription.refill_requested"
+    | "prescription.refill_reviewed"
     | "prescription.patient_responded"
     | "prescription.patient_response_reminder_sent"
     | "prescription.patient_response_escalated"
@@ -56,10 +58,12 @@ export type AuditLogEntry = {
     | "prescription.reassigned"
     | "prescription.released"
     | "prescription.handoff_acknowledged"
+    | "prescription.shipment_progress_updated"
     | "operations.analytics_thresholds_updated"
     | "operations.workflow_policy_updated"
     | "user.invitation_accepted"
-    | "user.password_reset_completed";
+    | "user.password_reset_completed"
+    | "patient.notification_preferences_updated";
   targetType: "queue" | "prescription" | "user" | "settings";
   targetId: string;
   details: Record<string, string>;
@@ -100,6 +104,21 @@ export type DomainEvent =
     }
   | {
       id: string;
+      eventType: "prescription.shipment_progress_updated";
+      aggregateType: "prescription";
+      aggregateId: string;
+      payload: {
+        prescriptionId: string;
+        patientId: string;
+        shipmentProgress: "label_created" | "in_transit" | "out_for_delivery" | "delivered";
+        updatedAt: string;
+        note?: string;
+        deliveredAt?: string;
+      };
+      createdAt: string;
+    }
+  | {
+      id: string;
       eventType: "prescription.workflow_updated";
       aggregateType: "prescription";
       aggregateId: string;
@@ -115,6 +134,7 @@ export type DomainEvent =
         schedulingFulfillmentIssueSubtype?: string;
         shipmentIssueSubtype?: string;
         note?: string;
+        patientFacingAsk?: string;
         snoozedUntil?: string;
         updatedAt: string;
         updatedBy: string;
@@ -148,6 +168,7 @@ export type DomainEvent =
         inventoryIssueSubtype?: "manufacturer_backorder" | "local_out_of_stock" | "cold_chain_delay" | "partial_fill_only" | "ndc_substitution_review" | "supplier_delay" | "damaged_inventory" | "other";
         resolution: "stock_confirmed" | "restock_eta_confirmed" | "partial_fill_available" | "substitution_available" | "inventory_unavailable" | "patient_action_required";
         note?: string;
+        patientFacingAsk?: string;
         channel?: "phone" | "portal" | "email" | "wholesaler_api" | "other";
         resolvedAt: string;
         resolvedBy: string;
@@ -181,6 +202,7 @@ export type DomainEvent =
         prescriberIssueSubtype?: "clarification_needed" | "therapy_change_request" | "missing_signature" | "dosage_verification" | "refill_approval" | "substitution_approval" | "patient_safety_question" | "other";
         resolution: "clarification_received" | "change_approved" | "refill_approved" | "prescriber_denied" | "patient_action_required";
         note?: string;
+        patientFacingAsk?: string;
         channel?: "phone" | "fax" | "ehr" | "email" | "other";
         resolvedAt: string;
         resolvedBy: string;
@@ -214,6 +236,7 @@ export type DomainEvent =
         insuranceIssueSubtype?: "prior_authorization" | "coverage_denied" | "formulary_exception" | "step_therapy" | "plan_limit" | "coordination_of_benefits" | "member_info_mismatch" | "other";
         resolution: "approved_by_payer" | "authorization_approved" | "alternate_benefit_found" | "coverage_denied" | "patient_action_required";
         note?: string;
+        patientFacingAsk?: string;
         channel?: "phone" | "fax" | "portal" | "email" | "other";
         resolvedAt: string;
         resolvedBy: string;
@@ -269,6 +292,7 @@ export type DomainEvent =
           | "unable_to_schedule"
           | "patient_action_required";
         note?: string;
+        patientFacingAsk?: string;
         channel?: "courier" | "phone" | "sms" | "email" | "portal" | "other";
         resolvedAt: string;
         resolvedBy: string;
@@ -322,6 +346,7 @@ export type DomainEvent =
           | "returned_to_sender_confirmed"
           | "patient_action_required";
         note?: string;
+        patientFacingAsk?: string;
         channel?: "carrier_portal" | "phone" | "email" | "patient" | "other";
         resolvedAt: string;
         resolvedBy: string;
@@ -356,6 +381,33 @@ export type DomainEvent =
         channel?: "phone" | "sms" | "email" | "portal" | "other";
         resolvedAt: string;
         resolvedBy: string;
+      };
+      createdAt: string;
+    }
+  | {
+      id: string;
+      eventType: "prescription.refill_requested";
+      aggregateType: "prescription";
+      aggregateId: string;
+      payload: {
+        prescriptionId: string;
+        patientId: string;
+        quantity: number;
+        note: string;
+        requestedAt: string;
+      };
+      createdAt: string;
+    }
+  | {
+      id: string;
+      eventType: "prescription.refill_reviewed";
+      aggregateType: "prescription";
+      aggregateId: string;
+      payload: {
+        prescriptionId: string;
+        patientId: string;
+        reviewedAt: string;
+        reviewedBy: string;
       };
       createdAt: string;
     }

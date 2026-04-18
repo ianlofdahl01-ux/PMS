@@ -4,8 +4,19 @@ CREATE TABLE IF NOT EXISTS patients (
   last_name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   phone TEXT NOT NULL,
-  date_of_birth DATE NOT NULL
+  date_of_birth DATE NOT NULL,
+  insurance_payer_name TEXT NOT NULL DEFAULT '',
+  insurance_member_id TEXT NOT NULL DEFAULT '',
+  insurance_group_number TEXT,
+  notification_email_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  notification_sms_enabled BOOLEAN NOT NULL DEFAULT TRUE
 );
+
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS insurance_payer_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS insurance_member_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS insurance_group_number TEXT;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS notification_email_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS notification_sms_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 
 CREATE TABLE IF NOT EXISTS prescriptions (
   id TEXT PRIMARY KEY,
@@ -20,9 +31,13 @@ CREATE TABLE IF NOT EXISTS prescriptions (
   tracking_number TEXT,
   estimated_delivery_date DATE,
   shipped_at TIMESTAMPTZ,
+  shipment_progress TEXT,
+  shipment_progress_updated_at TIMESTAMPTZ,
+  delivered_at TIMESTAMPTZ,
   workflow_state TEXT NOT NULL DEFAULT 'pending',
   workflow_state_reason TEXT,
   workflow_state_note TEXT,
+  patient_facing_ask TEXT,
   workflow_state_updated_at TIMESTAMPTZ,
   workflow_state_updated_by TEXT,
   snoozed_until TIMESTAMPTZ,
@@ -54,7 +69,13 @@ CREATE TABLE IF NOT EXISTS prescriptions (
   outreach_resolution TEXT,
   outreach_resolution_note TEXT,
   outreach_resolved_at TIMESTAMPTZ,
-  outreach_resolved_by TEXT
+  outreach_resolved_by TEXT,
+  refill_request_status TEXT,
+  refill_requested_at TIMESTAMPTZ,
+  refill_requested_quantity INTEGER,
+  refill_request_note TEXT,
+  refill_reviewed_at TIMESTAMPTZ,
+  refill_reviewed_by TEXT
 );
 
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS assigned_pharmacist_username TEXT;
@@ -62,9 +83,13 @@ ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS shipment_carrier TEXT;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS tracking_number TEXT;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS estimated_delivery_date DATE;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS shipped_at TIMESTAMPTZ;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS shipment_progress TEXT;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS shipment_progress_updated_at TIMESTAMPTZ;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS workflow_state TEXT NOT NULL DEFAULT 'pending';
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS workflow_state_reason TEXT;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS workflow_state_note TEXT;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS patient_facing_ask TEXT;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS workflow_state_updated_at TIMESTAMPTZ;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS workflow_state_updated_by TEXT;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS snoozed_until TIMESTAMPTZ;
@@ -97,6 +122,12 @@ ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS outreach_resolution TEXT;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS outreach_resolution_note TEXT;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS outreach_resolved_at TIMESTAMPTZ;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS outreach_resolved_by TEXT;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS refill_request_status TEXT;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS refill_requested_at TIMESTAMPTZ;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS refill_requested_quantity INTEGER;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS refill_request_note TEXT;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS refill_reviewed_at TIMESTAMPTZ;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS refill_reviewed_by TEXT;
 
 CREATE INDEX IF NOT EXISTS prescriptions_patient_id_idx ON prescriptions(patient_id);
 CREATE INDEX IF NOT EXISTS prescriptions_status_idx ON prescriptions(status);

@@ -1,5 +1,6 @@
 import type { PrescriptionStatus, PrescriptionWorkflowState } from "./events";
 import type { PatientResponseFollowUpSummary } from "./intake";
+import type { PatientProfile } from "./patient";
 
 export type PrescriptionWorkflowReason =
   | "clinical_review"
@@ -111,10 +112,18 @@ export type ShipmentResolution =
   | "returned_to_sender_confirmed"
   | "patient_action_required";
 
+export type ShipmentProgress =
+  | "label_created"
+  | "in_transit"
+  | "out_for_delivery"
+  | "delivered";
+
 export type OutreachResolution =
   | "resolved_after_reply"
   | "closed_alternate_channel"
   | "unable_to_reach";
+
+export type RefillRequestStatus = "requested" | "reviewed";
 
 export type PrescriptionRecord = {
   id: string;
@@ -129,9 +138,13 @@ export type PrescriptionRecord = {
   trackingNumber?: string;
   estimatedDeliveryDate?: string;
   shippedAt?: string;
+  shipmentProgress?: ShipmentProgress;
+  shipmentProgressUpdatedAt?: string;
+  deliveredAt?: string;
   workflowState: PrescriptionWorkflowState;
   workflowStateReason?: PrescriptionWorkflowReason;
   workflowStateNote?: string;
+  patientFacingAsk?: string;
   workflowStateUpdatedAt?: string;
   workflowStateUpdatedBy?: string;
   snoozedUntil?: string;
@@ -164,6 +177,12 @@ export type PrescriptionRecord = {
   outreachResolutionNote?: string;
   outreachResolvedAt?: string;
   outreachResolvedBy?: string;
+  refillRequestStatus?: RefillRequestStatus;
+  refillRequestedAt?: string;
+  refillRequestedQuantity?: number;
+  refillRequestNote?: string;
+  refillReviewedAt?: string;
+  refillReviewedBy?: string;
 };
 
 export type CreatePrescriptionInput = {
@@ -181,6 +200,11 @@ export type UpdatePrescriptionStatusInput = {
   estimatedDeliveryDate?: string;
 };
 
+export type UpdateShipmentProgressInput = {
+  shipmentProgress: ShipmentProgress;
+  note?: string;
+};
+
 export type UpdatePrescriptionWorkflowInput = {
   workflowState: PrescriptionWorkflowState;
   reason?: PrescriptionWorkflowReason;
@@ -190,7 +214,19 @@ export type UpdatePrescriptionWorkflowInput = {
   schedulingFulfillmentIssueSubtype?: SchedulingFulfillmentIssueSubtype;
   shipmentIssueSubtype?: ShipmentIssueSubtype;
   note?: string;
+  patientFacingAsk?: string;
   snoozedUntil?: string;
+};
+
+export type RequestRefillInput = {
+  dateOfBirth: string;
+  quantity: number;
+  note: string;
+};
+
+export type LookupPatientPrescriptionInput = {
+  prescriptionId: string;
+  dateOfBirth: string;
 };
 
 export type PrescriptionStatusHistoryEntry = {
@@ -199,8 +235,78 @@ export type PrescriptionStatusHistoryEntry = {
   note?: string;
 };
 
+export type PatientPrescriptionTimelineEntry =
+  | {
+      kind: "status";
+      occurredAt: string;
+      title: string;
+      description: string;
+      status: PrescriptionStatus;
+      note?: string;
+    }
+  | {
+      kind: "workflow";
+      occurredAt: string;
+      title: string;
+      description: string;
+      workflowState: PrescriptionWorkflowState;
+      reason?: PrescriptionWorkflowReason;
+      note?: string;
+    }
+  | {
+      kind: "shipment_progress";
+      occurredAt: string;
+      title: string;
+      description: string;
+      shipmentProgress: ShipmentProgress;
+      note?: string;
+    }
+  | {
+      kind: "carrier_outreach";
+      occurredAt: string;
+      title: string;
+      description: string;
+      channel: CarrierOutreachChannel;
+      shipmentIssueSubtype?: ShipmentIssueSubtype;
+      note: string;
+    }
+  | {
+      kind: "shipment_resolution";
+      occurredAt: string;
+      title: string;
+      description: string;
+      resolution: ShipmentResolution;
+      shipmentIssueSubtype?: ShipmentIssueSubtype;
+      channel?: CarrierOutreachChannel;
+      note?: string;
+    }
+  | {
+      kind: "refill_requested";
+      occurredAt: string;
+      title: string;
+      description: string;
+      quantity: number;
+      note: string;
+    }
+  | {
+      kind: "refill_reviewed";
+      occurredAt: string;
+      title: string;
+      description: string;
+      reviewedBy: string;
+    }
+  | {
+      kind: "patient_response";
+      occurredAt: string;
+      title: string;
+      description: string;
+      message: string;
+    };
+
 export type PrescriptionStatusView = {
   prescription: PrescriptionRecord;
+  patient: PatientProfile;
   history: PrescriptionStatusHistoryEntry[];
+  timeline: PatientPrescriptionTimelineEntry[];
   patientResponseFollowUp?: PatientResponseFollowUpSummary;
 };

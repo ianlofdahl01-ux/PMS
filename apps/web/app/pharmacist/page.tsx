@@ -50,6 +50,8 @@ import {
   resolvePrescriberAction,
   resolveSchedulingFulfillmentAction,
   resolveOutreachAction,
+  reviewRefillRequestAction,
+  updateShipmentProgressAction,
   unassignPrescription
 } from "./actions";
 import { PharmacistLoginForm } from "./login-form";
@@ -201,6 +203,21 @@ const operationalExceptionFamilyCards: Array<{ family: OperationalExceptionFamil
   { family: "outreach", label: "Outreach" },
   { family: "patient_response", label: "Patient response" }
 ];
+
+function buildPatientAskPlaceholder(kind: "insurance" | "prescriber" | "inventory" | "scheduling" | "shipment") {
+  switch (kind) {
+    case "insurance":
+      return "Example: Ask the patient to confirm updated insurance member ID, BIN, PCN, or other coverage details.";
+    case "prescriber":
+      return "Example: Ask the patient to contact their prescriber about the refill approval or clarification request.";
+    case "inventory":
+      return "Example: Ask the patient whether they prefer a partial fill or an alternate stocked option.";
+    case "scheduling":
+      return "Example: Ask the patient to confirm the delivery window, pickup time, address, or signature plan.";
+    case "shipment":
+      return "Example: Ask the patient for gate code, drop-off instructions, or signature availability.";
+  }
+}
 
 async function getToken() {
   return (await cookies()).get(pharmacistCookieName)?.value;
@@ -443,6 +460,10 @@ function formatShipmentIssueSubtypeLabel(subtype?: ShipmentIssueSubtype) {
 
 function formatShipmentResolutionLabel(resolution?: ShipmentResolution) {
   return resolution ? resolution.replaceAll("_", " ") : "none";
+}
+
+function formatShipmentProgressLabel(progress?: PharmacistQueueItem["prescription"]["shipmentProgress"]) {
+  return progress ? progress.replaceAll("_", " ") : "none";
 }
 
 function formatPriorityLabel(priority: PharmacistWorklistInsight["priority"]) {
@@ -1631,6 +1652,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
               <p className="mutedCopy">
                 Qty {item.prescription.quantity} | DOB {item.patient.dateOfBirth} | {item.patient.email}
               </p>
+              <p className="mutedCopy">
+                Insurance {item.patient.insurancePayerName} | member {item.patient.insuranceMemberId}
+                {item.patient.insuranceGroupNumber ? ` | group ${item.patient.insuranceGroupNumber}` : ""}
+              </p>
+              <p className="mutedCopy">
+                Notifications: email {item.patient.notificationPreferences.emailEnabled ? "on" : "off"} | sms{" "}
+                {item.patient.notificationPreferences.smsEnabled ? "on" : "off"}
+              </p>
               <div className="worklistPanel">
                 <p className="eyebrow">Operational priority</p>
                 <p className="mutedCopy">
@@ -1697,6 +1726,25 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                         ? `Next reminder ${formatDateTime(item.patientResponseFollowUp.nextReminderAt)}`
                         : "No further automatic reminder scheduled"}
                   </p>
+                </div>
+              ) : null}
+              {item.prescription.refillRequestStatus ? (
+                <div className="handoffPanel">
+                  <p className="eyebrow">Refill request</p>
+                  <p className="handoffNote">
+                    {item.prescription.refillRequestStatus === "requested"
+                      ? `Requested qty ${item.prescription.refillRequestedQuantity ?? item.prescription.quantity}`
+                      : `Reviewed refill request for qty ${item.prescription.refillRequestedQuantity ?? item.prescription.quantity}`}
+                  </p>
+                  <p className="mutedCopy">
+                    Requested {formatDateTime(item.prescription.refillRequestedAt ?? item.prescription.createdAt)}
+                    {item.prescription.refillReviewedAt
+                      ? ` | reviewed ${formatDateTime(item.prescription.refillReviewedAt)} by ${item.prescription.refillReviewedBy ?? "team"}`
+                      : " | waiting for pharmacist review"}
+                  </p>
+                  {item.prescription.refillRequestNote ? (
+                    <p className="mutedCopy">{item.prescription.refillRequestNote}</p>
+                  ) : null}
                 </div>
               ) : null}
               {item.outreachResolution ?? item.prescription.outreachResolution ? (
@@ -1856,6 +1904,21 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                   ) : null}
                 </div>
               ) : null}
+              {item.prescription.shipmentProgress ? (
+                <div className="handoffPanel">
+                  <p className="eyebrow">Shipment progress</p>
+                  <p className="handoffNote">{formatShipmentProgressLabel(item.prescription.shipmentProgress)}</p>
+                  <p className="mutedCopy">
+                    Updated{" "}
+                    {formatDateTime(
+                      item.prescription.shipmentProgressUpdatedAt ??
+                        item.prescription.shippedAt ??
+                        item.prescription.createdAt
+                    )}
+                    {item.prescription.deliveredAt ? ` | delivered ${formatDateTime(item.prescription.deliveredAt)}` : ""}
+                  </p>
+                </div>
+              ) : null}
               {(item.recentCarrierOutreachAttempts?.length ?? 0) > 0 ? (
                 <div className="handoffPanel">
                   <p className="eyebrow">Recent carrier outreach</p>
@@ -1918,6 +1981,38 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
               {canUpdatePrescriptionStatus &&
               canManagePrescription(session.role, session.username, item.prescription.assignedPharmacistUsername) ? (
                 <>
+                  {item.prescription.refillRequestStatus === "requested" ? (
+                    <form action={reviewRefillRequestAction} className="queueForm">
+                      <input type="hidden" name="prescriptionId" value={item.prescription.id} />
+                      <button type="submit" className="secondary">Mark refill reviewed</button>
+                    </form>
+                  ) : null}
+                  {item.prescription.status === "shipped" ? (
+                    <form action={updateShipmentProgressAction} className="queueForm">
+                      <input type="hidden" name="prescriptionId" value={item.prescription.id} />
+                      <label>
+                        Shipment progress
+                        <select
+                          name="shipmentProgress"
+                          defaultValue={item.prescription.shipmentProgress ?? "label_created"}
+                        >
+                          <option value="label_created">label created</option>
+                          <option value="in_transit">in transit</option>
+                          <option value="out_for_delivery">out for delivery</option>
+                          <option value="delivered">delivered</option>
+                        </select>
+                      </label>
+                      <label>
+                        Shipment update note
+                        <textarea
+                          name="note"
+                          rows={2}
+                          placeholder="Optional delivery note for the patient timeline."
+                        />
+                      </label>
+                      <button type="submit" className="secondary">Save shipment progress</button>
+                    </form>
+                  ) : null}
                   {(item.prescription.workflowStateReason === "patient_response" || item.patientResponseFollowUp) ? (
                     <>
                       <form action={logOutreachAttemptAction} className="queueForm">
@@ -2059,6 +2154,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                             placeholder="Describe the payer outcome and what can happen next."
                           />
                         </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("insurance")}
+                          />
+                        </label>
                         <button type="submit" className="secondary">Save coverage outcome</button>
                       </form>
                     </>
@@ -2146,6 +2249,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                             placeholder="Describe the prescriber response and what can happen next."
                           />
                         </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("prescriber")}
+                          />
+                        </label>
                         <button type="submit" className="secondary">Save prescriber outcome</button>
                       </form>
                     </>
@@ -2231,6 +2342,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                             name="note"
                             rows={2}
                             placeholder="Describe the stock outcome and next operational step."
+                          />
+                        </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("inventory")}
                           />
                         </label>
                         <button type="submit" className="secondary">Save inventory outcome</button>
@@ -2328,6 +2447,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                             placeholder="Describe the confirmed delivery or pickup coordination outcome."
                           />
                         </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("scheduling")}
+                          />
+                        </label>
                         <button type="submit" className="secondary">Save scheduling outcome</button>
                       </form>
                     </>
@@ -2406,6 +2533,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                         <label>
                           Shipment resolution note
                           <textarea name="note" rows={2} placeholder="Describe the delivery recovery outcome and next operational step." />
+                        </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("shipment")}
+                          />
                         </label>
                         <button type="submit" className="secondary">Save shipment outcome</button>
                       </form>

@@ -407,6 +407,37 @@ button {
     0 18px 40px rgba(17, 94, 89, 0.08);
 }
 
+.actionRequiredItem {
+  background:
+    linear-gradient(155deg, rgba(180, 83, 9, 0.14), rgba(255, 249, 240, 0.96)),
+    var(--card);
+  border-color: rgba(180, 83, 9, 0.28);
+  box-shadow:
+    0 0 0 3px rgba(180, 83, 9, 0.1),
+    0 22px 44px rgba(154, 52, 18, 0.1);
+}
+
+.chapterSummaryLine {
+  margin: 0.5rem 0;
+  padding: 0.8rem 0.9rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(31, 29, 26, 0.08);
+}
+
+.actionSummaryLine {
+  background: rgba(180, 83, 9, 0.08);
+  border-color: rgba(180, 83, 9, 0.14);
+}
+
+.actionCardLinkRow {
+  margin-bottom: 0.25rem;
+}
+
+.actionCardLinkRow a {
+  font-weight: 600;
+}
+
 .readAlertItem {
   opacity: 0.88;
 }

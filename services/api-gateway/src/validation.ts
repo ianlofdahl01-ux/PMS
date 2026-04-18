@@ -13,6 +13,7 @@ import type {
   PrescriberResolution,
   CarrierOutreachChannel,
   ShipmentIssueSubtype,
+  ShipmentProgress,
   ShipmentResolution,
   SchedulingFulfillmentIssueSubtype,
   SchedulingFulfillmentResolution,
@@ -22,6 +23,9 @@ import type {
   PrescriptionWorkflowState,
   UpdateOperationalWorkflowPolicyInput,
   UpdateOperationalAnalyticsThresholdsInput,
+  UpdatePatientNotificationPreferencesInput,
+  LookupPatientPrescriptionInput,
+  RequestRefillInput,
   UpdatePrescriptionWorkflowInput,
   UpdatePrescriptionStatusInput
 } from "../../../packages/shared-contracts/src";
@@ -142,6 +146,12 @@ const validShipmentResolutions: ShipmentResolution[] = [
   "returned_to_sender_confirmed",
   "patient_action_required"
 ];
+const validShipmentProgresses: ShipmentProgress[] = [
+  "label_created",
+  "in_transit",
+  "out_for_delivery",
+  "delivered"
+];
 const validOutreachChannels: OutreachChannel[] = ["phone", "sms", "email", "portal", "other"];
 const validOutreachResolutions: OutreachResolution[] = [
   "resolved_after_reply",
@@ -221,6 +231,28 @@ function readStringArray(record: Record<string, unknown>, key: string) {
 function readNestedRecord(record: Record<string, unknown>, key: string) {
   const value = record[key];
   return isRecord(value) ? value : undefined;
+}
+
+function readBoolean(record: Record<string, unknown>, key: string) {
+  const value = record[key];
+
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+
+    if (normalized === "true") {
+      return true;
+    }
+
+    if (normalized === "false") {
+      return false;
+    }
+  }
+
+  return undefined;
 }
 
 function readPositiveIntegerValue(value: unknown) {
@@ -484,6 +516,10 @@ export function validateIntakeInput(value: unknown): ValidationResult<CreateInta
   const email = readString(value, "email").toLowerCase();
   const phone = readString(value, "phone");
   const dateOfBirth = readString(value, "dateOfBirth");
+  const insurancePayerName = readString(value, "insurancePayerName");
+  const insuranceMemberId = readString(value, "insuranceMemberId");
+  const insuranceGroupNumber = readString(value, "insuranceGroupNumber");
+  const notificationPreferencesRecord = readNestedRecord(value, "notificationPreferences");
   const medicationName = readString(value, "medicationName");
   const prescriptionNotes = readString(value, "prescriptionNotes");
   const quantityValue = value.quantity;
@@ -496,6 +532,8 @@ export function validateIntakeInput(value: unknown): ValidationResult<CreateInta
   if (!email || !email.includes("@")) errors.push("A valid email is required.");
   if (!phone) errors.push("Phone is required.");
   if (!dateOfBirth || Number.isNaN(Date.parse(dateOfBirth))) errors.push("A valid date of birth is required.");
+  if (!insurancePayerName) errors.push("Insurance payer name is required.");
+  if (!insuranceMemberId) errors.push("Insurance member ID is required.");
   if (!medicationName) errors.push("Medication name is required.");
   if (!prescriptionNotes) errors.push("Prescription notes are required.");
   if (!Number.isInteger(quantity) || quantity <= 0) errors.push("Quantity must be a positive whole number.");
@@ -509,9 +547,16 @@ export function validateIntakeInput(value: unknown): ValidationResult<CreateInta
     data: {
       firstName,
       lastName,
-      email,
-      phone,
-      dateOfBirth,
+        email,
+        phone,
+        dateOfBirth,
+      insurancePayerName,
+      insuranceMemberId,
+      insuranceGroupNumber: insuranceGroupNumber || undefined,
+      notificationPreferences: {
+        emailEnabled: readBoolean(notificationPreferencesRecord ?? {}, "emailEnabled") ?? true,
+        smsEnabled: readBoolean(notificationPreferencesRecord ?? {}, "smsEnabled") ?? true
+      },
       medicationName,
       quantity,
       prescriptionNotes
@@ -598,6 +643,7 @@ export function validateWorkflowUpdate(value: unknown): ValidationResult<UpdateP
   const shipmentIssueSubtypeValue = readString(value, "shipmentIssueSubtype");
   const shipmentIssueSubtype = shipmentIssueSubtypeValue ? (shipmentIssueSubtypeValue as ShipmentIssueSubtype) : undefined;
   const note = readString(value, "note");
+  const patientFacingAsk = readString(value, "patientFacingAsk");
   const snoozedUntil = readString(value, "snoozedUntil");
   const errors: string[] = [];
 
@@ -643,6 +689,14 @@ export function validateWorkflowUpdate(value: unknown): ValidationResult<UpdateP
 
   if ((workflowState === "paused" || workflowState === "blocked") && !note) {
     errors.push("A workflow note is required when pausing or blocking a prescription.");
+  }
+
+  if (
+    (workflowState === "paused" || workflowState === "blocked") &&
+    (reason === "patient_response" || reason === "payment_outreach") &&
+    !patientFacingAsk
+  ) {
+    errors.push("A patient-facing ask is required when the prescription is waiting on a patient or payment response.");
   }
 
   if ((workflowState === "paused" || workflowState === "blocked") && reason === "insurance_issue" && !insuranceIssueSubtype) {
@@ -696,6 +750,7 @@ export function validateWorkflowUpdate(value: unknown): ValidationResult<UpdateP
       schedulingFulfillmentIssueSubtype,
       shipmentIssueSubtype,
       note: note || undefined,
+      patientFacingAsk: patientFacingAsk || undefined,
       snoozedUntil: snoozedUntil || undefined
     }
   };
@@ -747,6 +802,7 @@ export function validateInsuranceResolution(
 ): ValidationResult<{
   resolution: InsuranceResolution;
   note?: string;
+  patientFacingAsk?: string;
   channel?: PayerOutreachChannel;
   insuranceIssueSubtype?: InsuranceIssueSubtype;
 }> {
@@ -756,6 +812,7 @@ export function validateInsuranceResolution(
 
   const resolution = readString(value, "resolution") as InsuranceResolution;
   const note = readString(value, "note");
+  const patientFacingAsk = readString(value, "patientFacingAsk");
   const channelValue = readString(value, "channel");
   const channel = channelValue ? (channelValue as PayerOutreachChannel) : undefined;
   const insuranceIssueSubtypeValue = readString(value, "insuranceIssueSubtype");
@@ -780,6 +837,10 @@ export function validateInsuranceResolution(
     errors.push("An insurance resolution note is required.");
   }
 
+  if (resolution === "patient_action_required" && !patientFacingAsk) {
+    errors.push("A patient-facing ask is required for insurance outcomes that need patient action.");
+  }
+
   if (errors.length > 0) {
     return { success: false, errors };
   }
@@ -789,6 +850,7 @@ export function validateInsuranceResolution(
     data: {
       resolution,
       note: note || undefined,
+      patientFacingAsk: patientFacingAsk || undefined,
       channel,
       insuranceIssueSubtype
     }
@@ -841,6 +903,7 @@ export function validatePrescriberResolution(
 ): ValidationResult<{
   resolution: PrescriberResolution;
   note?: string;
+  patientFacingAsk?: string;
   channel?: PrescriberOutreachChannel;
   prescriberIssueSubtype?: PrescriberIssueSubtype;
 }> {
@@ -850,6 +913,7 @@ export function validatePrescriberResolution(
 
   const resolution = readString(value, "resolution") as PrescriberResolution;
   const note = readString(value, "note");
+  const patientFacingAsk = readString(value, "patientFacingAsk");
   const channelValue = readString(value, "channel");
   const channel = channelValue ? (channelValue as PrescriberOutreachChannel) : undefined;
   const prescriberIssueSubtypeValue = readString(value, "prescriberIssueSubtype");
@@ -874,6 +938,10 @@ export function validatePrescriberResolution(
     errors.push("A prescriber resolution note is required.");
   }
 
+  if (resolution === "patient_action_required" && !patientFacingAsk) {
+    errors.push("A patient-facing ask is required for prescriber outcomes that need patient action.");
+  }
+
   if (errors.length > 0) {
     return { success: false, errors };
   }
@@ -883,6 +951,7 @@ export function validatePrescriberResolution(
     data: {
       resolution,
       note: note || undefined,
+      patientFacingAsk: patientFacingAsk || undefined,
       channel,
       prescriberIssueSubtype
     }
@@ -935,6 +1004,7 @@ export function validateInventoryResolution(
 ): ValidationResult<{
   resolution: InventoryResolution;
   note?: string;
+  patientFacingAsk?: string;
   channel?: (typeof validSupplierOutreachChannels)[number];
   inventoryIssueSubtype?: InventoryIssueSubtype;
 }> {
@@ -944,6 +1014,7 @@ export function validateInventoryResolution(
 
   const resolution = readString(value, "resolution") as InventoryResolution;
   const note = readString(value, "note");
+  const patientFacingAsk = readString(value, "patientFacingAsk");
   const channelValue = readString(value, "channel");
   const channel = channelValue ? (channelValue as (typeof validSupplierOutreachChannels)[number]) : undefined;
   const inventoryIssueSubtypeValue = readString(value, "inventoryIssueSubtype");
@@ -968,13 +1039,17 @@ export function validateInventoryResolution(
     errors.push("An inventory resolution note is required.");
   }
 
+  if (resolution === "patient_action_required" && !patientFacingAsk) {
+    errors.push("A patient-facing ask is required for inventory outcomes that need patient action.");
+  }
+
   if (errors.length > 0) {
     return { success: false, errors };
   }
 
   return {
     success: true,
-    data: { resolution, note: note || undefined, channel, inventoryIssueSubtype }
+    data: { resolution, note: note || undefined, patientFacingAsk: patientFacingAsk || undefined, channel, inventoryIssueSubtype }
   };
 }
 
@@ -1029,6 +1104,7 @@ export function validateSchedulingFulfillmentResolution(
 ): ValidationResult<{
   resolution: SchedulingFulfillmentResolution;
   note?: string;
+  patientFacingAsk?: string;
   channel?: SchedulingOutreachChannel;
   schedulingFulfillmentIssueSubtype?: SchedulingFulfillmentIssueSubtype;
 }> {
@@ -1038,6 +1114,7 @@ export function validateSchedulingFulfillmentResolution(
 
   const resolution = readString(value, "resolution") as SchedulingFulfillmentResolution;
   const note = readString(value, "note");
+  const patientFacingAsk = readString(value, "patientFacingAsk");
   const channelValue = readString(value, "channel");
   const channel = channelValue ? (channelValue as SchedulingOutreachChannel) : undefined;
   const subtypeValue = readString(value, "schedulingFulfillmentIssueSubtype");
@@ -1069,6 +1146,10 @@ export function validateSchedulingFulfillmentResolution(
     errors.push("A scheduling or fulfillment resolution note is required.");
   }
 
+  if (resolution === "patient_action_required" && !patientFacingAsk) {
+    errors.push("A patient-facing ask is required for scheduling outcomes that need patient action.");
+  }
+
   if (errors.length > 0) {
     return { success: false, errors };
   }
@@ -1078,6 +1159,7 @@ export function validateSchedulingFulfillmentResolution(
     data: {
       resolution,
       note: note || undefined,
+      patientFacingAsk: patientFacingAsk || undefined,
       channel,
       schedulingFulfillmentIssueSubtype
     }
@@ -1128,6 +1210,7 @@ export function validateShipmentResolution(
 ): ValidationResult<{
   resolution: ShipmentResolution;
   note?: string;
+  patientFacingAsk?: string;
   channel?: CarrierOutreachChannel;
   shipmentIssueSubtype?: ShipmentIssueSubtype;
 }> {
@@ -1137,6 +1220,7 @@ export function validateShipmentResolution(
 
   const resolution = readString(value, "resolution") as ShipmentResolution;
   const note = readString(value, "note");
+  const patientFacingAsk = readString(value, "patientFacingAsk");
   const channelValue = readString(value, "channel");
   const channel = channelValue ? (channelValue as CarrierOutreachChannel) : undefined;
   const shipmentIssueSubtypeValue = readString(value, "shipmentIssueSubtype");
@@ -1159,13 +1243,17 @@ export function validateShipmentResolution(
     errors.push("A shipment resolution note is required.");
   }
 
+  if (resolution === "patient_action_required" && !patientFacingAsk) {
+    errors.push("A patient-facing ask is required for shipment outcomes that need patient action.");
+  }
+
   if (errors.length > 0) {
     return { success: false, errors };
   }
 
   return {
     success: true,
-    data: { resolution, note: note || undefined, channel, shipmentIssueSubtype }
+    data: { resolution, note: note || undefined, patientFacingAsk: patientFacingAsk || undefined, channel, shipmentIssueSubtype }
   };
 }
 
@@ -1187,6 +1275,140 @@ export function validatePatientResponse(value: unknown): ValidationResult<{ mess
   return {
     success: true,
     data: { message }
+  };
+}
+
+export function validatePatientNotificationPreferences(
+  value: unknown
+): ValidationResult<UpdatePatientNotificationPreferencesInput> {
+  if (!isRecord(value)) {
+    return { success: false, errors: ["Request body must be a JSON object."] };
+  }
+
+  const dateOfBirth = readString(value, "dateOfBirth");
+  const emailEnabled = readBoolean(value, "emailEnabled");
+  const smsEnabled = readBoolean(value, "smsEnabled");
+  const errors: string[] = [];
+
+  if (!dateOfBirth || Number.isNaN(Date.parse(dateOfBirth))) {
+    errors.push("A valid date of birth is required.");
+  }
+
+  if (emailEnabled === undefined) {
+    errors.push("emailEnabled must be true or false.");
+  }
+
+  if (smsEnabled === undefined) {
+    errors.push("smsEnabled must be true or false.");
+  }
+
+  if (errors.length > 0) {
+    return { success: false, errors };
+  }
+
+  return {
+    success: true,
+    data: {
+      dateOfBirth,
+      emailEnabled: emailEnabled as boolean,
+      smsEnabled: smsEnabled as boolean
+    }
+  };
+}
+
+export function validatePatientPrescriptionLookup(
+  value: unknown
+): ValidationResult<LookupPatientPrescriptionInput> {
+  if (!isRecord(value)) {
+    return { success: false, errors: ["Request body must be a JSON object."] };
+  }
+
+  const prescriptionId = readString(value, "prescriptionId");
+  const dateOfBirth = readString(value, "dateOfBirth");
+  const errors: string[] = [];
+
+  if (!prescriptionId) {
+    errors.push("Prescription ID is required.");
+  }
+
+  if (!dateOfBirth || Number.isNaN(Date.parse(dateOfBirth))) {
+    errors.push("A valid date of birth is required.");
+  }
+
+  if (errors.length > 0) {
+    return { success: false, errors };
+  }
+
+  return {
+    success: true,
+    data: {
+      prescriptionId,
+      dateOfBirth
+    }
+  };
+}
+
+export function validateShipmentProgressUpdate(
+  value: unknown
+): ValidationResult<{ shipmentProgress: ShipmentProgress; note?: string }> {
+  if (!isRecord(value)) {
+    return { success: false, errors: ["Request body must be a JSON object."] };
+  }
+
+  const shipmentProgress = readString(value, "shipmentProgress") as ShipmentProgress;
+  const note = readString(value, "note");
+  const errors: string[] = [];
+
+  if (!validShipmentProgresses.includes(shipmentProgress)) {
+    errors.push(`Shipment progress must be one of: ${validShipmentProgresses.join(", ")}.`);
+  }
+
+  return errors.length > 0
+    ? { success: false, errors }
+    : {
+        success: true,
+        data: {
+          shipmentProgress,
+          note: note || undefined
+        }
+      };
+}
+
+export function validateRefillRequest(value: unknown): ValidationResult<RequestRefillInput> {
+  if (!isRecord(value)) {
+    return { success: false, errors: ["Request body must be a JSON object."] };
+  }
+
+  const dateOfBirth = readString(value, "dateOfBirth");
+  const note = readString(value, "note");
+  const quantityValue = readPositiveIntegerValue(value.quantity);
+  const errors: string[] = [];
+
+  if (!dateOfBirth || Number.isNaN(Date.parse(dateOfBirth))) {
+    errors.push("A valid date of birth is required.");
+  }
+
+  if (quantityValue === undefined) {
+    errors.push("Refill quantity must be a positive whole number.");
+  }
+
+  if (!note) {
+    errors.push("A refill note is required.");
+  } else if (note.length < 5) {
+    errors.push("Refill note must be at least 5 characters long.");
+  }
+
+  if (errors.length > 0) {
+    return { success: false, errors };
+  }
+
+  return {
+    success: true,
+    data: {
+      dateOfBirth,
+      quantity: quantityValue as number,
+      note
+    }
   };
 }
 

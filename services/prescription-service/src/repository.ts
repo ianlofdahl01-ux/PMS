@@ -15,11 +15,15 @@ async function ensureFile(filePath: string) {
 }
 
 function normalizePrescriptionRecord(prescription: PrescriptionRecord): PrescriptionRecord {
-  return {
-    ...prescription,
+    return {
+      ...prescription,
+      shipmentProgress: prescription.shipmentProgress ?? undefined,
+      shipmentProgressUpdatedAt: prescription.shipmentProgressUpdatedAt ?? undefined,
+      deliveredAt: prescription.deliveredAt ?? undefined,
     workflowState: prescription.workflowState ?? "pending",
     workflowStateReason: prescription.workflowStateReason ?? undefined,
     workflowStateNote: prescription.workflowStateNote ?? undefined,
+    patientFacingAsk: prescription.patientFacingAsk ?? undefined,
     workflowStateUpdatedAt: prescription.workflowStateUpdatedAt ?? undefined,
     workflowStateUpdatedBy: prescription.workflowStateUpdatedBy ?? undefined,
     snoozedUntil: prescription.snoozedUntil ?? undefined,
@@ -51,7 +55,13 @@ function normalizePrescriptionRecord(prescription: PrescriptionRecord): Prescrip
     outreachResolution: prescription.outreachResolution ?? undefined,
     outreachResolutionNote: prescription.outreachResolutionNote ?? undefined,
     outreachResolvedAt: prescription.outreachResolvedAt ?? undefined,
-    outreachResolvedBy: prescription.outreachResolvedBy ?? undefined
+    outreachResolvedBy: prescription.outreachResolvedBy ?? undefined,
+    refillRequestStatus: prescription.refillRequestStatus ?? undefined,
+    refillRequestedAt: prescription.refillRequestedAt ?? undefined,
+    refillRequestedQuantity: prescription.refillRequestedQuantity ?? undefined,
+    refillRequestNote: prescription.refillRequestNote ?? undefined,
+    refillReviewedAt: prescription.refillReviewedAt ?? undefined,
+    refillReviewedBy: prescription.refillReviewedBy ?? undefined
   };
 }
 
@@ -61,8 +71,8 @@ export async function readPrescriptions(): Promise<PrescriptionRecord[]> {
     const result = await getPostgresPool().query(
       `SELECT id, patient_id, medication_name, quantity, status, created_at, notes,
               assigned_pharmacist_username,
-              shipment_carrier, tracking_number, estimated_delivery_date, shipped_at,
-              workflow_state, workflow_state_reason, workflow_state_note,
+              shipment_carrier, tracking_number, estimated_delivery_date, shipped_at, shipment_progress, shipment_progress_updated_at, delivered_at,
+              workflow_state, workflow_state_reason, workflow_state_note, patient_facing_ask,
               workflow_state_updated_at, workflow_state_updated_by, snoozed_until,
               insurance_issue_subtype, insurance_resolution, insurance_resolution_note,
               insurance_resolved_at, insurance_resolved_by,
@@ -74,7 +84,9 @@ export async function readPrescriptions(): Promise<PrescriptionRecord[]> {
               scheduling_fulfillment_resolved_at, scheduling_fulfillment_resolved_by,
               shipment_issue_subtype, shipment_resolution, shipment_resolution_note,
               shipment_resolved_at, shipment_resolved_by,
-              outreach_resolution, outreach_resolution_note, outreach_resolved_at, outreach_resolved_by
+              outreach_resolution, outreach_resolution_note, outreach_resolved_at, outreach_resolved_by,
+              refill_request_status, refill_requested_at, refill_requested_quantity, refill_request_note,
+              refill_reviewed_at, refill_reviewed_by
        FROM prescriptions
        ORDER BY created_at DESC`
     );
@@ -95,9 +107,16 @@ export async function readPrescriptions(): Promise<PrescriptionRecord[]> {
           ? row.estimated_delivery_date.toISOString().slice(0, 10)
           : row.estimated_delivery_date ?? undefined,
       shippedAt: row.shipped_at instanceof Date ? row.shipped_at.toISOString() : row.shipped_at ?? undefined,
+      shipmentProgress: row.shipment_progress ?? undefined,
+      shipmentProgressUpdatedAt:
+        row.shipment_progress_updated_at instanceof Date
+          ? row.shipment_progress_updated_at.toISOString()
+          : row.shipment_progress_updated_at ?? undefined,
+      deliveredAt: row.delivered_at instanceof Date ? row.delivered_at.toISOString() : row.delivered_at ?? undefined,
       workflowState: row.workflow_state ?? "pending",
       workflowStateReason: row.workflow_state_reason ?? undefined,
       workflowStateNote: row.workflow_state_note ?? undefined,
+      patientFacingAsk: row.patient_facing_ask ?? undefined,
       workflowStateUpdatedAt:
         row.workflow_state_updated_at instanceof Date
           ? row.workflow_state_updated_at.toISOString()
@@ -151,7 +170,22 @@ export async function readPrescriptions(): Promise<PrescriptionRecord[]> {
         row.outreach_resolved_at instanceof Date
           ? row.outreach_resolved_at.toISOString()
           : row.outreach_resolved_at ?? undefined,
-      outreachResolvedBy: row.outreach_resolved_by ?? undefined
+      outreachResolvedBy: row.outreach_resolved_by ?? undefined,
+      refillRequestStatus: row.refill_request_status ?? undefined,
+      refillRequestedAt:
+        row.refill_requested_at instanceof Date
+          ? row.refill_requested_at.toISOString()
+          : row.refill_requested_at ?? undefined,
+      refillRequestedQuantity:
+        typeof row.refill_requested_quantity === "number"
+          ? row.refill_requested_quantity
+          : row.refill_requested_quantity ?? undefined,
+      refillRequestNote: row.refill_request_note ?? undefined,
+      refillReviewedAt:
+        row.refill_reviewed_at instanceof Date
+          ? row.refill_reviewed_at.toISOString()
+          : row.refill_reviewed_at ?? undefined,
+      refillReviewedBy: row.refill_reviewed_by ?? undefined
     }));
   }
 
@@ -175,8 +209,8 @@ export async function writePrescriptions(prescriptions: PrescriptionRecord[]) {
           `INSERT INTO prescriptions (
              id, patient_id, medication_name, quantity, status, created_at, notes,
              assigned_pharmacist_username,
-             shipment_carrier, tracking_number, estimated_delivery_date, shipped_at,
-             workflow_state, workflow_state_reason, workflow_state_note,
+             shipment_carrier, tracking_number, estimated_delivery_date, shipped_at, shipment_progress, shipment_progress_updated_at, delivered_at,
+             workflow_state, workflow_state_reason, workflow_state_note, patient_facing_ask,
              workflow_state_updated_at, workflow_state_updated_by, snoozed_until,
              insurance_issue_subtype, insurance_resolution, insurance_resolution_note,
              insurance_resolved_at, insurance_resolved_by,
@@ -188,9 +222,11 @@ export async function writePrescriptions(prescriptions: PrescriptionRecord[]) {
              scheduling_fulfillment_resolved_at, scheduling_fulfillment_resolved_by,
              shipment_issue_subtype, shipment_resolution, shipment_resolution_note,
              shipment_resolved_at, shipment_resolved_by,
-             outreach_resolution, outreach_resolution_note, outreach_resolved_at, outreach_resolved_by
+             outreach_resolution, outreach_resolution_note, outreach_resolved_at, outreach_resolved_by,
+             refill_request_status, refill_requested_at, refill_requested_quantity, refill_request_note,
+             refill_reviewed_at, refill_reviewed_by
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57)`,
           [
             prescription.id,
             prescription.patientId,
@@ -204,9 +240,13 @@ export async function writePrescriptions(prescriptions: PrescriptionRecord[]) {
             prescription.trackingNumber ?? null,
             prescription.estimatedDeliveryDate ?? null,
             prescription.shippedAt ?? null,
+            prescription.shipmentProgress ?? null,
+            prescription.shipmentProgressUpdatedAt ?? null,
+            prescription.deliveredAt ?? null,
             prescription.workflowState ?? "pending",
             prescription.workflowStateReason ?? null,
             prescription.workflowStateNote ?? null,
+            prescription.patientFacingAsk ?? null,
             prescription.workflowStateUpdatedAt ?? null,
             prescription.workflowStateUpdatedBy ?? null,
             prescription.snoozedUntil ?? null,
@@ -238,7 +278,13 @@ export async function writePrescriptions(prescriptions: PrescriptionRecord[]) {
             prescription.outreachResolution ?? null,
             prescription.outreachResolutionNote ?? null,
             prescription.outreachResolvedAt ?? null,
-            prescription.outreachResolvedBy ?? null
+            prescription.outreachResolvedBy ?? null,
+            prescription.refillRequestStatus ?? null,
+            prescription.refillRequestedAt ?? null,
+            prescription.refillRequestedQuantity ?? null,
+            prescription.refillRequestNote ?? null,
+            prescription.refillReviewedAt ?? null,
+            prescription.refillReviewedBy ?? null
           ]
         );
       }

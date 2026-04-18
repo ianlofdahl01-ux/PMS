@@ -28,6 +28,7 @@ import type {
   PrescriptionWorkflowReason,
   PrescriptionWorkflowState
 } from "../../../../packages/shared-contracts/src";
+import type { ShipmentProgress } from "../../../../packages/shared-contracts/src";
 
 export type UpdatePrescriptionReviewState = {
   error?: string;
@@ -192,6 +193,7 @@ export async function updatePrescriptionWorkflow(
   const workflowState = formData.get("workflowState");
   const reason = formData.get("reason");
   const note = formData.get("note");
+  const patientFacingAsk = formData.get("patientFacingAsk");
   const snoozedUntil = formData.get("snoozedUntil");
   const token = await getPharmacistToken();
 
@@ -239,6 +241,7 @@ export async function updatePrescriptionWorkflow(
           ? (formData.get("shipmentIssueSubtype") as string).trim() || undefined
           : undefined) as ShipmentIssueSubtype | undefined,
       note: normalizedNote || undefined,
+      patientFacingAsk: typeof patientFacingAsk === "string" ? patientFacingAsk.trim() || undefined : undefined,
       snoozedUntil: normalizedSnoozedUntil || undefined
     }),
     cache: "no-store"
@@ -562,6 +565,83 @@ export async function dismissInternalAlert(formData: FormData) {
   redirect("/pharmacist");
 }
 
+export async function reviewRefillRequestAction(formData: FormData) {
+  const prescriptionId = formData.get("prescriptionId");
+  const token = await getPharmacistToken();
+
+  if (typeof prescriptionId !== "string") {
+    return redirectToPharmacistError("refill_reviewed", "Refill review details were missing.");
+  }
+
+  if (!token) {
+    return redirectToPharmacistError("refill_reviewed", "Your pharmacist session expired. Sign in and try again.", {
+      prescriptionId: prescriptionId.trim()
+    });
+  }
+
+  const response = await fetch(`${appConfig.apiBaseUrl}/prescriptions/${prescriptionId.trim()}/refill-request/review`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`
+    },
+    cache: "no-store"
+  });
+
+  if (!response.ok) {
+    return redirectToPharmacistError(
+      "refill_reviewed",
+      await readPharmacistActionError(response, "Unable to mark this refill request as reviewed."),
+      { prescriptionId: prescriptionId.trim() }
+    );
+  }
+
+  revalidatePath("/pharmacist");
+  redirectToPharmacistSuccess(prescriptionId.trim(), "refill_reviewed");
+}
+
+export async function updateShipmentProgressAction(formData: FormData) {
+  const prescriptionId = formData.get("prescriptionId");
+  const shipmentProgress = formData.get("shipmentProgress");
+  const note = formData.get("note");
+  const token = await getPharmacistToken();
+
+  if (typeof prescriptionId !== "string" || typeof shipmentProgress !== "string") {
+    return redirectToPharmacistError("shipment_progress_updated", "Shipment progress details were missing.");
+  }
+
+  if (!token) {
+    return redirectToPharmacistError(
+      "shipment_progress_updated",
+      "Your pharmacist session expired. Sign in and try again.",
+      { prescriptionId: prescriptionId.trim() }
+    );
+  }
+
+  const response = await fetch(`${appConfig.apiBaseUrl}/prescriptions/${prescriptionId.trim()}/shipment-progress`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      shipmentProgress: shipmentProgress.trim() as ShipmentProgress,
+      note: typeof note === "string" ? note.trim() || undefined : undefined
+    }),
+    cache: "no-store"
+  });
+
+  if (!response.ok) {
+    return redirectToPharmacistError(
+      "shipment_progress_updated",
+      await readPharmacistActionError(response, "Unable to update shipment progress."),
+      { prescriptionId: prescriptionId.trim() }
+    );
+  }
+
+  revalidatePath("/pharmacist");
+  redirectToPharmacistSuccess(prescriptionId.trim(), "shipment_progress_updated");
+}
+
 export async function logOutreachAttemptAction(formData: FormData) {
   const prescriptionId = formData.get("prescriptionId");
   const channel = formData.get("channel");
@@ -654,6 +734,7 @@ export async function resolveInsuranceAction(formData: FormData) {
   const resolution = formData.get("resolution");
   const channel = formData.get("channel");
   const note = formData.get("note");
+  const patientFacingAsk = formData.get("patientFacingAsk");
   const insuranceIssueSubtype = formData.get("insuranceIssueSubtype");
   const token = await getPharmacistToken();
 
@@ -681,7 +762,8 @@ export async function resolveInsuranceAction(formData: FormData) {
         typeof insuranceIssueSubtype === "string"
           ? (insuranceIssueSubtype.trim() || undefined) as InsuranceIssueSubtype | undefined
           : undefined,
-      note: typeof note === "string" ? note.trim() : ""
+      note: typeof note === "string" ? note.trim() : "",
+      patientFacingAsk: typeof patientFacingAsk === "string" ? patientFacingAsk.trim() : ""
     }),
     cache: "no-store"
   });
@@ -751,6 +833,7 @@ export async function resolvePrescriberAction(formData: FormData) {
   const resolution = formData.get("resolution");
   const channel = formData.get("channel");
   const note = formData.get("note");
+  const patientFacingAsk = formData.get("patientFacingAsk");
   const prescriberIssueSubtype = formData.get("prescriberIssueSubtype");
   const token = await getPharmacistToken();
 
@@ -780,7 +863,8 @@ export async function resolvePrescriberAction(formData: FormData) {
         typeof prescriberIssueSubtype === "string"
           ? (prescriberIssueSubtype.trim() || undefined) as PrescriberIssueSubtype | undefined
           : undefined,
-      note: typeof note === "string" ? note.trim() : ""
+      note: typeof note === "string" ? note.trim() : "",
+      patientFacingAsk: typeof patientFacingAsk === "string" ? patientFacingAsk.trim() : ""
     }),
     cache: "no-store"
   });
@@ -848,6 +932,7 @@ export async function resolveInventoryAction(formData: FormData) {
   const resolution = formData.get("resolution");
   const channel = formData.get("channel");
   const note = formData.get("note");
+  const patientFacingAsk = formData.get("patientFacingAsk");
   const inventoryIssueSubtype = formData.get("inventoryIssueSubtype");
   const token = await getPharmacistToken();
 
@@ -875,7 +960,8 @@ export async function resolveInventoryAction(formData: FormData) {
         typeof inventoryIssueSubtype === "string"
           ? (inventoryIssueSubtype.trim() || undefined) as InventoryIssueSubtype | undefined
           : undefined,
-      note: typeof note === "string" ? note.trim() : ""
+      note: typeof note === "string" ? note.trim() : "",
+      patientFacingAsk: typeof patientFacingAsk === "string" ? patientFacingAsk.trim() : ""
     }),
     cache: "no-store"
   });
@@ -945,6 +1031,7 @@ export async function resolveSchedulingFulfillmentAction(formData: FormData) {
   const resolution = formData.get("resolution");
   const channel = formData.get("channel");
   const note = formData.get("note");
+  const patientFacingAsk = formData.get("patientFacingAsk");
   const schedulingFulfillmentIssueSubtype = formData.get("schedulingFulfillmentIssueSubtype");
   const token = await getPharmacistToken();
 
@@ -972,7 +1059,8 @@ export async function resolveSchedulingFulfillmentAction(formData: FormData) {
         typeof schedulingFulfillmentIssueSubtype === "string"
           ? (schedulingFulfillmentIssueSubtype.trim() || undefined) as SchedulingFulfillmentIssueSubtype | undefined
           : undefined,
-      note: typeof note === "string" ? note.trim() : ""
+      note: typeof note === "string" ? note.trim() : "",
+      patientFacingAsk: typeof patientFacingAsk === "string" ? patientFacingAsk.trim() : ""
     }),
     cache: "no-store"
   });
@@ -1040,6 +1128,7 @@ export async function resolveShipmentAction(formData: FormData) {
   const resolution = formData.get("resolution");
   const channel = formData.get("channel");
   const note = formData.get("note");
+  const patientFacingAsk = formData.get("patientFacingAsk");
   const shipmentIssueSubtype = formData.get("shipmentIssueSubtype");
   const token = await getPharmacistToken();
 
@@ -1067,7 +1156,8 @@ export async function resolveShipmentAction(formData: FormData) {
         typeof shipmentIssueSubtype === "string"
           ? (shipmentIssueSubtype.trim() || undefined) as ShipmentIssueSubtype | undefined
           : undefined,
-      note: typeof note === "string" ? note.trim() : ""
+      note: typeof note === "string" ? note.trim() : "",
+      patientFacingAsk: typeof patientFacingAsk === "string" ? patientFacingAsk.trim() : ""
     }),
     cache: "no-store"
   });

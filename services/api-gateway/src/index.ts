@@ -29,6 +29,7 @@ import {
   processNotificationWebhook,
   retryNotifications
 } from "../../notification-service/src/service";
+import { getPatient } from "../../patient-service/src/service";
 import { getPrescription } from "../../prescription-service/src/service";
 import { recordAuditEvent } from "../../compliance-audit-service/src/service";
 import {
@@ -60,13 +61,18 @@ import {
   logSchedulingOutreachAttempt,
   logSupplierOutreachAttempt,
   logOutreachAttempt,
+  requestRefillForPrescription,
   recordPatientResponse,
+  reviewRefillRequest,
+  updateShipmentProgressForPrescription,
+  updatePrescriptionNotificationPreferences,
   resolveInsuranceWorkflow,
   resolveInventoryWorkflow,
   resolveShipmentWorkflow,
   resolveSchedulingFulfillmentWorkflow,
   resolvePrescriberWorkflow,
   resolveOutreachWorkflow,
+  buildPrescriptionStatusView,
   getPrescriptionStatus,
   getPrescriptionTimeline,
   getRecentEvents,
@@ -75,6 +81,7 @@ import {
   getOperationalSettingsView,
   movePrescriptionToWorkflowState,
   movePrescriptionToStatus,
+  lookupPatientPrescriptionStatus,
   runOperationalEscalationSweep,
   recordQueueViewed
 } from "./intake-service";
@@ -99,7 +106,11 @@ import {
   validateSupplierOutreachAttempt,
   validateOutreachAttempt,
   validateOutreachResolution,
+  validatePatientPrescriptionLookup,
   validatePatientResponse,
+  validatePatientNotificationPreferences,
+  validateRefillRequest,
+  validateShipmentProgressUpdate,
   validateStatusUpdate,
   validateWorkflowUpdate
 } from "./validation";
@@ -136,6 +147,26 @@ function extractPrescriptionWorkflowStateId(url: string) {
 
 function extractPrescriptionPatientResponseId(url: string) {
   const match = url.match(/^\/prescriptions\/([^/]+)\/patient-response$/);
+  return match?.[1] ?? null;
+}
+
+function extractPrescriptionRefillRequestId(url: string) {
+  const match = url.match(/^\/prescriptions\/([^/]+)\/refill-request$/);
+  return match?.[1] ?? null;
+}
+
+function extractPrescriptionRefillReviewId(url: string) {
+  const match = url.match(/^\/prescriptions\/([^/]+)\/refill-request\/review$/);
+  return match?.[1] ?? null;
+}
+
+function extractPrescriptionShipmentProgressId(url: string) {
+  const match = url.match(/^\/prescriptions\/([^/]+)\/shipment-progress$/);
+  return match?.[1] ?? null;
+}
+
+function extractPrescriptionNotificationPreferencesId(url: string) {
+  const match = url.match(/^\/prescriptions\/([^/]+)\/notification-preferences$/);
   return match?.[1] ?? null;
 }
 
@@ -937,6 +968,14 @@ const server = createServer(async (request, response) => {
       request.method === "POST" ? extractPrescriptionHandoffAcknowledgementId(request.url) : null;
     const prescriptionPatientResponseId =
       request.method === "POST" ? extractPrescriptionPatientResponseId(request.url) : null;
+    const prescriptionRefillRequestId =
+      request.method === "POST" ? extractPrescriptionRefillRequestId(request.url) : null;
+    const prescriptionRefillReviewId =
+      request.method === "POST" ? extractPrescriptionRefillReviewId(request.url) : null;
+    const prescriptionShipmentProgressId =
+      request.method === "POST" ? extractPrescriptionShipmentProgressId(request.url) : null;
+    const prescriptionNotificationPreferencesId =
+      request.method === "POST" ? extractPrescriptionNotificationPreferencesId(request.url) : null;
     const prescriptionOutreachId =
       request.method === "POST" ? extractPrescriptionOutreachId(request.url) : null;
     const prescriptionPayerOutreachId =
@@ -961,6 +1000,35 @@ const server = createServer(async (request, response) => {
       request.method === "POST" ? extractPrescriptionShipmentResolutionId(request.url) : null;
     const prescriptionOutreachResolutionId =
       request.method === "POST" ? extractPrescriptionOutreachResolutionId(request.url) : null;
+
+    if (request.method === "POST" && request.url === "/patient-prescriptions/lookup") {
+      const body = await readBody(request);
+      const validation = validatePatientPrescriptionLookup(body);
+
+      if (!validation.success) {
+        sendJson(response, 400, { errors: validation.errors });
+        return;
+      }
+
+      try {
+        const statusView = await lookupPatientPrescriptionStatus(
+          validation.data.prescriptionId,
+          validation.data.dateOfBirth
+        );
+
+        if (!statusView) {
+          sendJson(response, 404, { error: "Prescription not found" });
+          return;
+        }
+
+        sendJson(response, 200, statusView);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to look up prescription";
+        sendJson(response, 400, { error: message });
+      }
+
+      return;
+    }
 
     if (request.method === "POST" && prescriptionHandoffAcknowledgementId) {
       const access = await requireAuthorizedSession(request, ["pharmacist", "admin"]);
@@ -1049,6 +1117,194 @@ const server = createServer(async (request, response) => {
         sendJson(response, 200, prescription);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unable to record patient response";
+        sendJson(response, 400, { error: message });
+      }
+
+      return;
+    }
+
+    if (request.method === "POST" && prescriptionRefillRequestId) {
+      const current = await getPrescription(prescriptionRefillRequestId);
+
+      if (!current) {
+        sendJson(response, 404, { error: "Prescription not found" });
+        return;
+      }
+
+      const body = await readBody(request);
+      const validation = validateRefillRequest(body);
+
+      if (!validation.success) {
+        sendJson(response, 400, { errors: validation.errors });
+        return;
+      }
+
+      try {
+        const prescription = await requestRefillForPrescription(
+          prescriptionRefillRequestId,
+          validation.data
+        );
+
+        if (!prescription) {
+          sendJson(response, 404, { error: "Prescription not found" });
+          return;
+        }
+
+        sendJson(response, 200, prescription);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to request a refill";
+        sendJson(response, 400, { error: message });
+      }
+
+      return;
+    }
+
+    if (request.method === "POST" && prescriptionRefillReviewId) {
+      const access = await requireAuthorizedSession(request, ["pharmacist", "admin"]);
+      if (!access.ok) {
+        sendJson(response, access.status, access.body);
+        return;
+      }
+
+      const permissionError = requireWorkflowPermission(access.user, "queue:view");
+      if (permissionError) {
+        sendJson(response, permissionError.status, permissionError.body);
+        return;
+      }
+
+      const current = await getPrescription(prescriptionRefillReviewId);
+
+      if (!current) {
+        sendJson(response, 404, { error: "Prescription not found" });
+        return;
+      }
+
+      if (!canAccessPatientData(access.user, current.patientId)) {
+        sendJson(response, 403, { error: "Prescription is outside this user's data scope" });
+        return;
+      }
+
+      if (!canManageClaimedPrescription(access.user, current.assignedPharmacistUsername)) {
+        sendJson(response, 403, {
+          error: `Prescription is currently assigned to ${current.assignedPharmacistUsername}. Only that pharmacist or an admin can review its refill request.`
+        });
+        return;
+      }
+
+      try {
+        const prescription = await reviewRefillRequest(
+          prescriptionRefillReviewId,
+          access.session.username,
+          access.user.role
+        );
+
+        if (!prescription) {
+          sendJson(response, 404, { error: "Prescription not found" });
+          return;
+        }
+
+        sendJson(response, 200, prescription);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to review refill request";
+        sendJson(response, 400, { error: message });
+      }
+
+      return;
+    }
+
+    if (request.method === "POST" && prescriptionShipmentProgressId) {
+      const access = await requireAuthorizedSession(request, ["pharmacist", "admin"]);
+      if (!access.ok) {
+        sendJson(response, access.status, access.body);
+        return;
+      }
+
+      const permissionError = requireWorkflowPermission(access.user, "prescription:status:update");
+      if (permissionError) {
+        sendJson(response, permissionError.status, permissionError.body);
+        return;
+      }
+
+      const current = await getPrescription(prescriptionShipmentProgressId);
+
+      if (!current) {
+        sendJson(response, 404, { error: "Prescription not found" });
+        return;
+      }
+
+      if (!canAccessPatientData(access.user, current.patientId)) {
+        sendJson(response, 403, { error: "Prescription is outside this user's data scope" });
+        return;
+      }
+
+      if (!canManageClaimedPrescription(access.user, current.assignedPharmacistUsername)) {
+        sendJson(response, 403, {
+          error: `Prescription is currently assigned to ${current.assignedPharmacistUsername}. Only that pharmacist or an admin can update shipment progress.`
+        });
+        return;
+      }
+
+      const body = await readBody(request);
+      const validation = validateShipmentProgressUpdate(body);
+
+      if (!validation.success) {
+        sendJson(response, 400, { errors: validation.errors });
+        return;
+      }
+
+      try {
+        const prescription = await updateShipmentProgressForPrescription(
+          prescriptionShipmentProgressId,
+          access.session.username,
+          access.user.role,
+          validation.data
+        );
+
+        if (!prescription) {
+          sendJson(response, 404, { error: "Prescription not found" });
+          return;
+        }
+
+        sendJson(response, 200, prescription);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to update shipment progress";
+        sendJson(response, 400, { error: message });
+      }
+
+      return;
+    }
+
+    if (request.method === "POST" && prescriptionNotificationPreferencesId) {
+      const current = await getPrescription(prescriptionNotificationPreferencesId);
+
+      if (!current) {
+        sendJson(response, 404, { error: "Prescription not found" });
+        return;
+      }
+
+      const body = await readBody(request);
+      const validation = validatePatientNotificationPreferences(body);
+
+      if (!validation.success) {
+        sendJson(response, 400, { errors: validation.errors });
+        return;
+      }
+
+      try {
+        const patient = await updatePrescriptionNotificationPreferences(
+          prescriptionNotificationPreferencesId,
+          validation.data
+        );
+
+        if (!patient) {
+          sendJson(response, 404, { error: "Prescription not found" });
+          return;
+        }
+
+        sendJson(response, 200, patient);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unable to update notification preferences";
         sendJson(response, 400, { error: message });
       }
 
@@ -1763,22 +2019,12 @@ const server = createServer(async (request, response) => {
       const prescriptionTimelineId = extractPrescriptionTimelineId(request.url);
 
       if (prescriptionTimelineId) {
-        const prescription = await getPrescriptionStatus(prescriptionTimelineId);
+        const payload = await buildPrescriptionStatusView(prescriptionTimelineId);
 
-        if (!prescription) {
+        if (!payload) {
           sendJson(response, 404, { error: "Prescription not found" });
           return;
         }
-
-        const payload: PrescriptionStatusView = {
-          prescription,
-          history: await getPrescriptionTimeline(prescriptionTimelineId),
-          patientResponseFollowUp:
-            prescription.workflowStateReason === "patient_response" &&
-            (prescription.workflowState === "paused" || prescription.workflowState === "blocked")
-              ? (await getPharmacistQueue()).find((item) => item.prescription.id === prescriptionTimelineId)?.patientResponseFollowUp
-              : undefined
-        };
 
         sendJson(response, 200, payload);
         return;
@@ -2133,17 +2379,45 @@ const server = createServer(async (request, response) => {
   }
 });
 
-async function startServer() {
+export async function startServer() {
   if (isPostgresEnabled()) {
     await ensurePostgresSchema();
   }
 
-  server.listen(appConfig.apiPort, () => {
-    console.log(`API gateway listening on http://localhost:${appConfig.apiPort}`);
+  if (server.listening) {
+    return;
+  }
+
+  await new Promise<void>((resolve) => {
+    server.listen(appConfig.apiPort, () => {
+      console.log(`API gateway listening on http://localhost:${appConfig.apiPort}`);
+      resolve();
+    });
   });
 }
 
-startServer().catch((error) => {
-  console.error("Failed to initialize API gateway", error);
-  process.exit(1);
-});
+export async function stopServer() {
+  if (!server.listening) {
+    return;
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+
+      resolve();
+    });
+  });
+}
+
+const isDirectRun = typeof require !== "undefined" && require.main === module;
+
+if (isDirectRun) {
+  startServer().catch((error) => {
+    console.error("Failed to initialize API gateway", error);
+    process.exit(1);
+  });
+}

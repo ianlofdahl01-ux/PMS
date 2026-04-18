@@ -8,6 +8,7 @@ import type {
   PrescriberIssueSubtype,
   PrescriberResolution,
   PrescriptionWorkflowReason,
+  ShipmentProgress,
   ShipmentIssueSubtype,
   ShipmentResolution,
   SchedulingFulfillmentIssueSubtype,
@@ -22,17 +23,103 @@ export const patientStatusCopy: Record<PrescriptionStatus, string> = {
   shipped: "Your prescription has shipped."
 };
 
+const patientShipmentProgressCopy: Record<ShipmentProgress, string> = {
+  label_created: "A shipping label was created for your prescription.",
+  in_transit: "Your prescription is in transit.",
+  out_for_delivery: "Your prescription is out for delivery.",
+  delivered: "Your prescription was delivered."
+};
+
 const patientWorkflowReasonCopy: Partial<Record<PrescriptionWorkflowReason, string>> = {
-  insurance_issue: "We are working through a coverage or insurance question before we can continue.",
-  fulfillment_delay: "We are coordinating the delivery or pickup details needed before the pharmacy team can continue.",
-  shipment_exception: "We are working through a delivery problem with the shipment before this prescription can be completed.",
-  patient_response: "We need one more response from you before the pharmacy team can continue.",
-  payment_outreach: "We need to confirm payment details before the pharmacy team can continue.",
-  provider_question: "We are waiting on information from your prescriber before the pharmacy team can continue."
+  insurance_issue: "There is a coverage or insurance question to resolve before this prescription can keep moving.",
+  fulfillment_delay: "Delivery or pickup details still need to be confirmed before this prescription can continue.",
+  shipment_exception: "There is a delivery problem with this shipment, and the pharmacy team is working on it.",
+  patient_response: "The pharmacy team still needs one more response from you before this prescription can continue.",
+  payment_outreach: "Payment details still need to be confirmed before this prescription can continue.",
+  provider_question: "The pharmacy team is waiting on information from your prescriber before this prescription can continue."
 };
 
 export function buildPatientResponseReminderMessage(prescriptionId: string) {
   return `Reminder: we still need your response before the pharmacy team can continue. Reference ID: ${prescriptionId}.`;
+}
+
+export function getPatientShipmentProgressCopy(progress?: ShipmentProgress) {
+  return progress ? patientShipmentProgressCopy[progress] : null;
+}
+
+export function formatPatientFacingText(value: string) {
+  return value
+    .split("_")
+    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+    .join(" ");
+}
+
+export function getPatientShipmentProgressLabel(progress: ShipmentProgress) {
+  return formatPatientFacingText(progress);
+}
+
+export function getPatientShipmentIssueSubtypeLabel(subtype: ShipmentIssueSubtype) {
+  return formatPatientFacingText(subtype);
+}
+
+export function getPatientShipmentResolutionLabel(resolution: ShipmentResolution) {
+  return formatPatientFacingText(resolution);
+}
+
+export function getPatientCarrierOutreachChannelLabel(channel: CarrierOutreachChannel) {
+  return formatPatientFacingText(channel);
+}
+
+export function getPatientWorkflowReasonLabel(reason: PrescriptionWorkflowReason) {
+  return formatPatientFacingText(reason);
+}
+
+export function getPatientWorkflowUpdateTitle(reason?: PrescriptionWorkflowReason) {
+  switch (reason) {
+    case "insurance_issue":
+      return "Coverage update";
+    case "provider_question":
+      return "Prescriber update";
+    case "inventory_shortage":
+      return "Supply update";
+    case "fulfillment_delay":
+      return "Delivery planning update";
+    case "shipment_exception":
+      return "Delivery issue update";
+    case "patient_response":
+      return "Patient response needed";
+    case "payment_outreach":
+      return "Payment update";
+    case "clinical_review":
+      return "Pharmacist review update";
+    case "other":
+      return "Prescription update";
+    default:
+      return "Prescription update";
+  }
+}
+
+export function getPatientWorkflowStateCopy(input: {
+  workflowState: PrescriptionWorkflowState;
+  reason?: PrescriptionWorkflowReason;
+}) {
+  if (input.workflowState === "blocked") {
+    return input.reason
+      ? "Work on this prescription is temporarily paused until this issue is resolved."
+      : "Work on this prescription is temporarily paused.";
+  }
+
+  if (input.workflowState === "paused") {
+    return input.reason
+      ? "This prescription is waiting on one more step before it can keep moving."
+      : "This prescription is waiting on the next step.";
+  }
+
+  if (input.workflowState === "in_progress") {
+    return "The pharmacy team is actively working on this prescription.";
+  }
+
+  return "The pharmacy team is tracking the next step for this prescription.";
 }
 
 export function buildPatientWorkflowMessage(input: {
@@ -65,22 +152,22 @@ export function getPatientDelayCopy(input: {
 }
 
 const patientInsuranceSubtypeCopy: Partial<Record<InsuranceIssueSubtype, string>> = {
-  prior_authorization: "The pharmacy team is waiting on a prior authorization review from your plan.",
+  prior_authorization: "Your plan is reviewing a prior authorization before this prescription can continue.",
   coverage_denied: "The pharmacy team is reviewing a coverage denial with your plan.",
-  formulary_exception: "The pharmacy team is requesting a formulary exception with your plan.",
-  step_therapy: "The pharmacy team is checking a step therapy requirement with your plan.",
-  plan_limit: "The pharmacy team is reviewing a plan limit before continuing.",
+  formulary_exception: "The pharmacy team is asking your plan to approve a formulary exception.",
+  step_therapy: "Your plan requires a step therapy review before this prescription can continue.",
+  plan_limit: "Your plan has a limit that the pharmacy team is reviewing.",
   coordination_of_benefits: "The pharmacy team is confirming how your benefits should be coordinated.",
-  member_info_mismatch: "The pharmacy team is checking a mismatch in the coverage information on file.",
+  member_info_mismatch: "The pharmacy team is checking a mismatch in the insurance information on file.",
   other: "The pharmacy team is reviewing a coverage issue with your plan."
 };
 
 const patientInsuranceResolutionCopy: Partial<Record<InsuranceResolution, string>> = {
-  approved_by_payer: "Your plan approved the coverage review and the pharmacy team can keep moving this request.",
-  authorization_approved: "Your prior authorization review was approved and the pharmacy team can keep moving this request.",
-  alternate_benefit_found: "The pharmacy team found an alternate coverage path and can continue the prescription.",
-  coverage_denied: "The pharmacy team is still reviewing a coverage denial before the prescription can continue.",
-  patient_action_required: "The pharmacy team may need updated coverage information from you before the prescription can continue."
+  approved_by_payer: "Your plan approved this coverage review and the pharmacy team can keep moving your prescription.",
+  authorization_approved: "Your prior authorization was approved and the pharmacy team can keep moving your prescription.",
+  alternate_benefit_found: "The pharmacy team found another coverage path and can continue your prescription.",
+  coverage_denied: "Coverage was denied and the pharmacy team is reviewing the next step.",
+  patient_action_required: "The pharmacy team may need updated insurance information from you before this prescription can continue."
 };
 
 export function getPatientInsuranceDelayDetail(input: {
@@ -105,11 +192,11 @@ export function getPatientInsuranceDelayDetail(input: {
 
 const patientPrescriberSubtypeCopy: Partial<Record<PrescriberIssueSubtype, string>> = {
   clarification_needed: "The pharmacy team is waiting on clarification from your prescriber.",
-  therapy_change_request: "The pharmacy team is reviewing a therapy change request with your prescriber.",
+  therapy_change_request: "The pharmacy team is reviewing a treatment change with your prescriber.",
   missing_signature: "The pharmacy team is waiting on an updated prescription from your prescriber.",
-  dosage_verification: "The pharmacy team is checking the prescribed dose with your prescriber.",
+  dosage_verification: "The pharmacy team is confirming the prescribed dose with your prescriber.",
   refill_approval: "The pharmacy team is waiting on refill approval from your prescriber.",
-  substitution_approval: "The pharmacy team is requesting approval for a medication substitution from your prescriber.",
+  substitution_approval: "The pharmacy team is asking your prescriber to approve a medication substitution.",
   patient_safety_question: "The pharmacy team is reviewing a safety question with your prescriber.",
   other: "The pharmacy team is waiting on information from your prescriber."
 };
@@ -143,14 +230,14 @@ export function getPatientPrescriberDelayDetail(input: {
 }
 
 const patientInventorySubtypeCopy: Partial<Record<InventoryIssueSubtype, string>> = {
-  manufacturer_backorder: "The pharmacy team is working through a manufacturer backorder before this prescription can continue.",
-  local_out_of_stock: "The pharmacy team is waiting for stock to become available before this prescription can continue.",
-  cold_chain_delay: "The pharmacy team is monitoring a supply delay before this prescription can continue.",
-  partial_fill_only: "The pharmacy team is reviewing a partial-fill supply situation before this prescription can continue.",
-  ndc_substitution_review: "The pharmacy team is reviewing an alternate stock option before this prescription can continue.",
-  supplier_delay: "The pharmacy team is waiting on an updated supplier delivery timeline before this prescription can continue.",
-  damaged_inventory: "The pharmacy team is replacing damaged inventory before this prescription can continue.",
-  other: "The pharmacy team is working through an inventory issue before this prescription can continue."
+  manufacturer_backorder: "The medication is on manufacturer backorder and the pharmacy team is reviewing next steps.",
+  local_out_of_stock: "This medication is temporarily out of stock and the pharmacy team is watching for supply.",
+  cold_chain_delay: "A specialty handling delay is affecting supply for this prescription.",
+  partial_fill_only: "Only part of this prescription may be available right now, and the pharmacy team is reviewing options.",
+  ndc_substitution_review: "The pharmacy team is reviewing an alternate stocked version of this medication.",
+  supplier_delay: "The pharmacy team is waiting on an updated supplier delivery timeline.",
+  damaged_inventory: "Replacement inventory is needed before this prescription can continue.",
+  other: "The pharmacy team is working through a supply issue before this prescription can continue."
 };
 
 const patientInventoryResolutionCopy: Partial<Record<InventoryResolution, string>> = {
@@ -183,14 +270,14 @@ export function getPatientInventoryDelayDetail(input: {
 }
 
 const patientSchedulingSubtypeCopy: Partial<Record<SchedulingFulfillmentIssueSubtype, string>> = {
-  delivery_window_coordination: "The pharmacy team is coordinating a delivery window before this prescription can continue.",
-  pickup_appointment_needed: "The pharmacy team is coordinating a pickup appointment before this prescription can continue.",
-  address_confirmation: "The pharmacy team is confirming the delivery details on file before this prescription can continue.",
-  signature_requirement: "The pharmacy team is coordinating a required signature step before this prescription can continue.",
-  courier_capacity_delay: "The pharmacy team is waiting on courier availability before this prescription can continue.",
-  weather_disruption: "The pharmacy team is monitoring a delivery disruption before this prescription can continue.",
-  missed_handoff: "The pharmacy team is rescheduling a missed pickup or delivery handoff before this prescription can continue.",
-  other: "The pharmacy team is coordinating fulfillment details before this prescription can continue."
+  delivery_window_coordination: "The pharmacy team is coordinating a delivery window for this prescription.",
+  pickup_appointment_needed: "A pickup appointment still needs to be arranged for this prescription.",
+  address_confirmation: "The pharmacy team is confirming the delivery details on file.",
+  signature_requirement: "A required signature step still needs to be arranged for this delivery.",
+  courier_capacity_delay: "Courier capacity is delaying the delivery schedule for this prescription.",
+  weather_disruption: "Weather is affecting delivery timing for this prescription.",
+  missed_handoff: "A missed pickup or delivery handoff is being rescheduled.",
+  other: "The pharmacy team is coordinating delivery or pickup details for this prescription."
 };
 
 const patientSchedulingResolutionCopy: Partial<Record<SchedulingFulfillmentResolution, string>> = {
@@ -279,4 +366,23 @@ export function buildPatientNotificationMessage(
   }
 
   return `${patientStatusCopy[event.payload.toStatus]} Reference ID: ${event.payload.prescriptionId}.`;
+}
+
+export function buildPatientShipmentProgressMessage(input: {
+  prescriptionId: string;
+  shipmentProgress: ShipmentProgress;
+  estimatedDeliveryDate?: string;
+  deliveredAt?: string;
+}) {
+  const base = `${patientShipmentProgressCopy[input.shipmentProgress]} Reference ID: ${input.prescriptionId}.`;
+
+  if (input.shipmentProgress === "delivered" && input.deliveredAt) {
+    return `${base} Delivered at: ${input.deliveredAt}.`;
+  }
+
+  if (input.estimatedDeliveryDate && input.shipmentProgress !== "delivered") {
+    return `${base} Estimated delivery: ${input.estimatedDeliveryDate}.`;
+  }
+
+  return base;
 }

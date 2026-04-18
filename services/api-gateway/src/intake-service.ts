@@ -48,15 +48,34 @@ import type {
   PharmacistWorklistAgingBucket,
   PharmacistWorklistInsight,
   PharmacistWorklistPriority,
+  PatientPrescriptionTimelineEntry,
   PrescriptionHandoffSummary,
   PrescriptionStatus,
   PrescriptionWorkflowReason,
   PrescriptionWorkflowState,
+  PrescriptionStatusView,
+  ShipmentProgress,
   AuditLogEntry,
   PrescriptionStatusHistoryEntry,
   DomainEvent
 } from "../../../packages/shared-contracts/src";
-import { createPatient, getPatient } from "../../patient-service/src/service";
+import {
+  createPatient,
+  getPatient,
+  updatePatientNotificationPreferences
+} from "../../patient-service/src/service";
+import {
+  getPatientDelayCopy,
+  getPatientCarrierOutreachChannelLabel,
+  getPatientShipmentIssueSubtypeLabel,
+  getPatientShipmentDelayDetail,
+  getPatientShipmentProgressCopy,
+  getPatientShipmentProgressLabel,
+  getPatientShipmentResolutionLabel,
+  getPatientWorkflowStateCopy,
+  getPatientWorkflowUpdateTitle,
+  patientStatusCopy
+} from "../../../packages/shared-contracts/src";
 import {
   getOperationalAnalyticsThresholdView as getOperationalAnalyticsThresholdViewFromSettings,
   getOperationalSettings,
@@ -67,6 +86,8 @@ import {
   createPrescription,
   getPrescription,
   listPrescriptions,
+  updatePrescriptionRefillRequest,
+  updatePrescriptionShipmentProgress,
   updatePrescriptionInsuranceResolution,
   updatePrescriptionInventoryResolution,
   updatePrescriptionShipmentResolution,
@@ -88,7 +109,11 @@ export async function createIntakeSubmission(
     lastName: input.lastName,
     email: input.email,
     phone: input.phone,
-    dateOfBirth: input.dateOfBirth
+    dateOfBirth: input.dateOfBirth,
+    insurancePayerName: input.insurancePayerName,
+    insuranceMemberId: input.insuranceMemberId,
+    insuranceGroupNumber: input.insuranceGroupNumber,
+    notificationPreferences: input.notificationPreferences
   });
 
   const prescription = await createPrescription({
@@ -1090,6 +1115,7 @@ export async function movePrescriptionToWorkflowState(
     schedulingFulfillmentIssueSubtype?: SchedulingFulfillmentIssueSubtype;
     shipmentIssueSubtype?: ShipmentIssueSubtype;
     note?: string;
+    patientFacingAsk?: string;
     snoozedUntil?: string;
   }
 ) {
@@ -1103,6 +1129,7 @@ export async function movePrescriptionToWorkflowState(
     schedulingFulfillmentIssueSubtype: options?.schedulingFulfillmentIssueSubtype,
     shipmentIssueSubtype: options?.shipmentIssueSubtype,
     note: options?.note,
+    patientFacingAsk: options?.patientFacingAsk,
     updatedBy: pharmacistId,
     snoozedUntil: options?.snoozedUntil
   });
@@ -1126,6 +1153,7 @@ export async function movePrescriptionToWorkflowState(
         schedulingFulfillmentIssueSubtype: options?.schedulingFulfillmentIssueSubtype,
         shipmentIssueSubtype: options?.shipmentIssueSubtype,
         note: options?.note,
+        patientFacingAsk: options?.patientFacingAsk,
         snoozedUntil: prescription.snoozedUntil,
         updatedAt,
         updatedBy: pharmacistId
@@ -1150,6 +1178,7 @@ export async function movePrescriptionToWorkflowState(
           : {}),
         ...(options?.shipmentIssueSubtype ? { shipmentIssueSubtype: options.shipmentIssueSubtype } : {}),
         ...(options?.note ? { note: options.note } : {}),
+        ...(options?.patientFacingAsk ? { patientFacingAsk: options.patientFacingAsk } : {}),
         ...(prescription.snoozedUntil ? { snoozedUntil: prescription.snoozedUntil } : {})
       }
     });
@@ -1429,6 +1458,7 @@ export async function resolveInsuranceWorkflow(
   input: {
     resolution: InsuranceResolution;
     note?: string;
+    patientFacingAsk?: string;
     channel?: PayerOutreachChannel;
     insuranceIssueSubtype?: InsuranceIssueSubtype;
   }
@@ -1466,11 +1496,18 @@ export async function resolveInsuranceWorkflow(
       workflowNote || "Additional coverage details are needed before the pharmacy team can continue this prescription.";
   }
 
+  const patientFacingAsk =
+    input.resolution === "patient_action_required"
+      ? input.patientFacingAsk?.trim() ||
+        "Share updated insurance or coverage details with the pharmacy team so this prescription can continue."
+      : undefined;
+
   const updatedPrescription = await updatePrescriptionWorkflow(prescriptionId, {
     workflowState: nextWorkflowState,
     reason: nextReason,
     insuranceIssueSubtype: input.insuranceIssueSubtype ?? prescription.insuranceIssueSubtype,
     note: workflowNote,
+    patientFacingAsk,
     updatedBy: actorId
   });
 
@@ -1491,6 +1528,7 @@ export async function resolveInsuranceWorkflow(
       insuranceIssueSubtype: input.insuranceIssueSubtype ?? prescription.insuranceIssueSubtype,
       resolution: input.resolution,
       note: input.note?.trim(),
+      patientFacingAsk,
       channel: input.channel,
       resolvedAt,
       resolvedBy: actorId
@@ -1507,6 +1545,7 @@ export async function resolveInsuranceWorkflow(
       resolution: input.resolution,
       ...(input.channel ? { channel: input.channel } : {}),
       ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+      ...(patientFacingAsk ? { patientFacingAsk } : {}),
       ...(input.insuranceIssueSubtype ?? prescription.insuranceIssueSubtype
         ? { insuranceIssueSubtype: input.insuranceIssueSubtype ?? prescription.insuranceIssueSubtype ?? "other" }
         : {}),
@@ -1519,6 +1558,7 @@ export async function resolveInsuranceWorkflow(
         ...updatedPrescription,
         insuranceResolution: input.resolution,
         insuranceResolutionNote: input.note?.trim(),
+        patientFacingAsk,
         insuranceResolvedAt: resolvedAt,
         insuranceResolvedBy: actorId
       }
@@ -1532,6 +1572,7 @@ export async function resolvePrescriberWorkflow(
   input: {
     resolution: PrescriberResolution;
     note?: string;
+    patientFacingAsk?: string;
     channel?: PrescriberOutreachChannel;
     prescriberIssueSubtype?: PrescriberIssueSubtype;
   }
@@ -1570,11 +1611,18 @@ export async function resolvePrescriberWorkflow(
       workflowNote || "The patient may need to contact their prescriber before this prescription can continue.";
   }
 
+  const patientFacingAsk =
+    input.resolution === "patient_action_required"
+      ? input.patientFacingAsk?.trim() ||
+        "Contact your prescriber and share any needed approval or clarification details with the pharmacy team."
+      : undefined;
+
   const updatedPrescription = await updatePrescriptionWorkflow(prescriptionId, {
     workflowState: nextWorkflowState,
     reason: nextReason,
     prescriberIssueSubtype: input.prescriberIssueSubtype ?? prescription.prescriberIssueSubtype,
     note: workflowNote,
+    patientFacingAsk,
     updatedBy: actorId
   });
 
@@ -1595,6 +1643,7 @@ export async function resolvePrescriberWorkflow(
       prescriberIssueSubtype: input.prescriberIssueSubtype ?? prescription.prescriberIssueSubtype,
       resolution: input.resolution,
       note: input.note?.trim(),
+      patientFacingAsk,
       channel: input.channel,
       resolvedAt,
       resolvedBy: actorId
@@ -1611,6 +1660,7 @@ export async function resolvePrescriberWorkflow(
       resolution: input.resolution,
       ...(input.channel ? { channel: input.channel } : {}),
       ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+      ...(patientFacingAsk ? { patientFacingAsk } : {}),
       ...(input.prescriberIssueSubtype ?? prescription.prescriberIssueSubtype
         ? { prescriberIssueSubtype: input.prescriberIssueSubtype ?? prescription.prescriberIssueSubtype ?? "other" }
         : {}),
@@ -1623,6 +1673,7 @@ export async function resolvePrescriberWorkflow(
         ...updatedPrescription,
         prescriberResolution: input.resolution,
         prescriberResolutionNote: input.note?.trim(),
+        patientFacingAsk,
         prescriberResolvedAt: resolvedAt,
         prescriberResolvedBy: actorId
       }
@@ -1636,6 +1687,7 @@ export async function resolveInventoryWorkflow(
   input: {
     resolution: InventoryResolution;
     note?: string;
+    patientFacingAsk?: string;
     channel?: SupplierOutreachChannel;
     inventoryIssueSubtype?: InventoryIssueSubtype;
   }
@@ -1676,11 +1728,18 @@ export async function resolveInventoryWorkflow(
         : "Inventory remains unavailable and needs pharmacist follow-up before this prescription can continue.");
   }
 
+  const patientFacingAsk =
+    input.resolution === "patient_action_required"
+      ? input.patientFacingAsk?.trim() ||
+        "Reply with your preferred alternate fill option or any availability details the pharmacy team requested."
+      : undefined;
+
   const updatedPrescription = await updatePrescriptionWorkflow(prescriptionId, {
     workflowState: nextWorkflowState,
     reason: nextReason,
     inventoryIssueSubtype: input.inventoryIssueSubtype ?? prescription.inventoryIssueSubtype,
     note: workflowNote,
+    patientFacingAsk,
     updatedBy: actorId,
     snoozedUntil:
       nextWorkflowState === "paused" ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : undefined
@@ -1719,6 +1778,7 @@ export async function resolveInventoryWorkflow(
       resolution: input.resolution,
       ...(input.channel ? { channel: input.channel } : {}),
       ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+      ...(patientFacingAsk ? { patientFacingAsk } : {}),
       ...(input.inventoryIssueSubtype ?? prescription.inventoryIssueSubtype
         ? { inventoryIssueSubtype: input.inventoryIssueSubtype ?? prescription.inventoryIssueSubtype ?? "other" }
         : {}),
@@ -1731,6 +1791,7 @@ export async function resolveInventoryWorkflow(
         ...updatedPrescription,
         inventoryResolution: input.resolution,
         inventoryResolutionNote: input.note?.trim(),
+        patientFacingAsk,
         inventoryResolvedAt: resolvedAt,
         inventoryResolvedBy: actorId
       }
@@ -1744,6 +1805,7 @@ export async function resolveSchedulingFulfillmentWorkflow(
   input: {
     resolution: SchedulingFulfillmentResolution;
     note?: string;
+    patientFacingAsk?: string;
     channel?: SchedulingOutreachChannel;
     schedulingFulfillmentIssueSubtype?: SchedulingFulfillmentIssueSubtype;
   }
@@ -1783,12 +1845,19 @@ export async function resolveSchedulingFulfillmentWorkflow(
       workflowNote || "The patient needs to confirm a delivery or pickup detail before this prescription can continue.";
   }
 
+  const patientFacingAsk =
+    input.resolution === "patient_action_required"
+      ? input.patientFacingAsk?.trim() ||
+        "Confirm the delivery, pickup, address, or signature details the pharmacy team still needs."
+      : undefined;
+
   const updatedPrescription = await updatePrescriptionWorkflow(prescriptionId, {
     workflowState: nextWorkflowState,
     reason: nextReason,
     schedulingFulfillmentIssueSubtype:
       input.schedulingFulfillmentIssueSubtype ?? prescription.schedulingFulfillmentIssueSubtype,
     note: workflowNote,
+    patientFacingAsk,
     updatedBy: actorId
   });
 
@@ -1810,6 +1879,7 @@ export async function resolveSchedulingFulfillmentWorkflow(
         input.schedulingFulfillmentIssueSubtype ?? prescription.schedulingFulfillmentIssueSubtype,
       resolution: input.resolution,
       note: input.note?.trim(),
+      patientFacingAsk,
       channel: input.channel,
       resolvedAt,
       resolvedBy: actorId
@@ -1826,6 +1896,7 @@ export async function resolveSchedulingFulfillmentWorkflow(
       resolution: input.resolution,
       ...(input.channel ? { channel: input.channel } : {}),
       ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+      ...(patientFacingAsk ? { patientFacingAsk } : {}),
       ...(input.schedulingFulfillmentIssueSubtype ?? prescription.schedulingFulfillmentIssueSubtype
         ? {
             schedulingFulfillmentIssueSubtype:
@@ -1841,6 +1912,7 @@ export async function resolveSchedulingFulfillmentWorkflow(
         ...updatedPrescription,
         schedulingFulfillmentResolution: input.resolution,
         schedulingFulfillmentResolutionNote: input.note?.trim(),
+        patientFacingAsk,
         schedulingFulfillmentResolvedAt: resolvedAt,
         schedulingFulfillmentResolvedBy: actorId
       }
@@ -1854,6 +1926,7 @@ export async function resolveShipmentWorkflow(
   input: {
     resolution: ShipmentResolution;
     note?: string;
+    patientFacingAsk?: string;
     channel?: CarrierOutreachChannel;
     shipmentIssueSubtype?: ShipmentIssueSubtype;
   }
@@ -1892,11 +1965,18 @@ export async function resolveShipmentWorkflow(
       workflowNote || "The patient needs to confirm a delivery step before this shipment can be completed.";
   }
 
+  const patientFacingAsk =
+    input.resolution === "patient_action_required"
+      ? input.patientFacingAsk?.trim() ||
+        "Confirm the delivery instructions, access details, or signature plan needed to complete this shipment."
+      : undefined;
+
   const updatedPrescription = await updatePrescriptionWorkflow(prescriptionId, {
     workflowState: nextWorkflowState,
     reason: nextReason,
     shipmentIssueSubtype: input.shipmentIssueSubtype ?? prescription.shipmentIssueSubtype,
     note: workflowNote,
+    patientFacingAsk,
     updatedBy: actorId
   });
 
@@ -1917,6 +1997,7 @@ export async function resolveShipmentWorkflow(
       shipmentIssueSubtype: input.shipmentIssueSubtype ?? prescription.shipmentIssueSubtype,
       resolution: input.resolution,
       note: input.note?.trim(),
+      patientFacingAsk,
       channel: input.channel,
       resolvedAt,
       resolvedBy: actorId
@@ -1933,6 +2014,7 @@ export async function resolveShipmentWorkflow(
       resolution: input.resolution,
       ...(input.channel ? { channel: input.channel } : {}),
       ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+      ...(patientFacingAsk ? { patientFacingAsk } : {}),
       ...(input.shipmentIssueSubtype ?? prescription.shipmentIssueSubtype
         ? { shipmentIssueSubtype: input.shipmentIssueSubtype ?? prescription.shipmentIssueSubtype ?? "other" }
         : {}),
@@ -1945,6 +2027,7 @@ export async function resolveShipmentWorkflow(
         ...updatedPrescription,
         shipmentResolution: input.resolution,
         shipmentResolutionNote: input.note?.trim(),
+        patientFacingAsk,
         shipmentResolvedAt: resolvedAt,
         shipmentResolvedBy: actorId
       }
@@ -2018,6 +2101,227 @@ export async function recordPatientResponse(
       details: {
         previousWorkflowState,
         message: message.trim()
+      }
+    });
+  }
+
+  return updatedPrescription;
+}
+
+export async function requestRefillForPrescription(
+  prescriptionId: string,
+  input: {
+    dateOfBirth: string;
+    quantity: number;
+    note: string;
+  }
+) {
+  const prescription = await getPrescription(prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  const patient = await getPatient(prescription.patientId);
+
+  if (!patient) {
+    throw new Error("Patient record was not found for this prescription.");
+  }
+
+  if (patient.dateOfBirth !== input.dateOfBirth) {
+    throw new Error("Date of birth does not match this prescription.");
+  }
+
+  const requestedAt = new Date().toISOString();
+  const updatedPrescription = await updatePrescriptionRefillRequest(prescriptionId, {
+    status: "requested",
+    requestedAt,
+    requestedQuantity: input.quantity,
+    requestNote: input.note.trim(),
+    reviewedAt: undefined,
+    reviewedBy: undefined
+  });
+
+  if (updatedPrescription) {
+    await publishDomainEvent({
+      eventType: "prescription.refill_requested",
+      aggregateType: "prescription",
+      aggregateId: prescriptionId,
+      payload: {
+        prescriptionId,
+        patientId: prescription.patientId,
+        quantity: input.quantity,
+        note: input.note.trim(),
+        requestedAt
+      }
+    });
+
+    await recordAuditEvent({
+      actorId: prescription.patientId,
+      actorRole: "user",
+      action: "prescription.refill_requested",
+      targetType: "prescription",
+      targetId: prescriptionId,
+      details: {
+        quantity: String(input.quantity),
+        note: input.note.trim(),
+        requestedAt
+      }
+    });
+  }
+
+  return updatedPrescription;
+}
+
+export async function updatePrescriptionNotificationPreferences(
+  prescriptionId: string,
+  input: {
+    dateOfBirth: string;
+    emailEnabled: boolean;
+    smsEnabled: boolean;
+  }
+) {
+  const prescription = await getPrescription(prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  const patient = await getPatient(prescription.patientId);
+
+  if (!patient) {
+    throw new Error("Patient record was not found for this prescription.");
+  }
+
+  if (patient.dateOfBirth !== input.dateOfBirth) {
+    throw new Error("Date of birth does not match this prescription.");
+  }
+
+  const updatedPatient = await updatePatientNotificationPreferences(patient.id, {
+    emailEnabled: input.emailEnabled,
+    smsEnabled: input.smsEnabled
+  });
+
+  if (updatedPatient) {
+    await recordAuditEvent({
+      actorId: patient.id,
+      actorRole: "user",
+      action: "patient.notification_preferences_updated",
+      targetType: "prescription",
+      targetId: prescriptionId,
+      details: {
+        emailEnabled: String(updatedPatient.notificationPreferences.emailEnabled),
+        smsEnabled: String(updatedPatient.notificationPreferences.smsEnabled)
+      }
+    });
+  }
+
+  return updatedPatient;
+}
+
+export async function reviewRefillRequest(
+  prescriptionId: string,
+  actorId: string,
+  actorRole: "pharmacist" | "admin"
+) {
+  const prescription = await getPrescription(prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  if (prescription.refillRequestStatus !== "requested") {
+    throw new Error("This prescription does not have an open refill request.");
+  }
+
+  const reviewedAt = new Date().toISOString();
+  const updatedPrescription = await updatePrescriptionRefillRequest(prescriptionId, {
+    status: "reviewed",
+    requestedAt: prescription.refillRequestedAt,
+    requestedQuantity: prescription.refillRequestedQuantity,
+    requestNote: prescription.refillRequestNote,
+    reviewedAt,
+    reviewedBy: actorId
+  });
+
+  if (updatedPrescription) {
+    await publishDomainEvent({
+      eventType: "prescription.refill_reviewed",
+      aggregateType: "prescription",
+      aggregateId: prescriptionId,
+      payload: {
+        prescriptionId,
+        patientId: prescription.patientId,
+        reviewedAt,
+        reviewedBy: actorId
+      }
+    });
+
+    await recordAuditEvent({
+      actorId,
+      actorRole,
+      action: "prescription.refill_reviewed",
+      targetType: "prescription",
+      targetId: prescriptionId,
+      details: {
+        reviewedAt
+      }
+    });
+  }
+
+  return updatedPrescription;
+}
+
+export async function updateShipmentProgressForPrescription(
+  prescriptionId: string,
+  actorId: string,
+  actorRole: "pharmacist" | "admin",
+  input: {
+    shipmentProgress: ShipmentProgress;
+    note?: string;
+  }
+) {
+  const prescription = await getPrescription(prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  if (prescription.status !== "shipped") {
+    throw new Error("Shipment progress can only be updated after a prescription is marked as shipped.");
+  }
+
+  const updatedAt = new Date().toISOString();
+  const updatedPrescription = await updatePrescriptionShipmentProgress(prescriptionId, {
+    shipmentProgress: input.shipmentProgress,
+    updatedAt
+  });
+
+  if (updatedPrescription) {
+    await publishDomainEvent({
+      eventType: "prescription.shipment_progress_updated",
+      aggregateType: "prescription",
+      aggregateId: prescriptionId,
+      payload: {
+        prescriptionId,
+        patientId: prescription.patientId,
+        shipmentProgress: input.shipmentProgress,
+        updatedAt,
+        note: input.note?.trim(),
+        deliveredAt: input.shipmentProgress === "delivered" ? updatedAt : undefined
+      }
+    });
+
+    await recordAuditEvent({
+      actorId,
+      actorRole,
+      action: "prescription.shipment_progress_updated",
+      targetType: "prescription",
+      targetId: prescriptionId,
+      details: {
+        shipmentProgress: input.shipmentProgress,
+        ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+        updatedAt
       }
     });
   }
@@ -3054,4 +3358,194 @@ export async function getPrescriptionTimeline(prescriptionId: string): Promise<P
           }
     )
     .sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt));
+}
+
+export async function getPatientPrescriptionTimeline(
+  prescriptionId: string
+): Promise<PatientPrescriptionTimelineEntry[]> {
+  const events = await listDomainEvents();
+
+  return events
+    .filter(
+      (
+        event
+      ): event is Extract<
+        DomainEvent,
+        {
+          eventType:
+            | "prescription.created"
+            | "prescription.status_changed"
+            | "prescription.workflow_updated"
+            | "prescription.shipment_progress_updated"
+            | "prescription.carrier_outreach_attempt_logged"
+            | "prescription.shipment_resolved"
+            | "prescription.refill_requested"
+            | "prescription.refill_reviewed"
+            | "prescription.patient_responded";
+        }
+      > =>
+        event.aggregateId === prescriptionId &&
+        (
+          event.eventType === "prescription.created" ||
+          event.eventType === "prescription.status_changed" ||
+          event.eventType === "prescription.workflow_updated" ||
+          event.eventType === "prescription.shipment_progress_updated" ||
+          event.eventType === "prescription.carrier_outreach_attempt_logged" ||
+          event.eventType === "prescription.shipment_resolved" ||
+          event.eventType === "prescription.refill_requested" ||
+          event.eventType === "prescription.refill_reviewed" ||
+          event.eventType === "prescription.patient_responded"
+        )
+    )
+    .map((event): PatientPrescriptionTimelineEntry => {
+      switch (event.eventType) {
+        case "prescription.created":
+          return {
+            kind: "status",
+            occurredAt: event.payload.createdAt,
+            title: "Prescription received",
+            description: patientStatusCopy.received,
+            status: "received"
+          };
+        case "prescription.status_changed":
+          return {
+            kind: "status",
+            occurredAt: event.payload.updatedAt,
+            title: patientStatusCopy[event.payload.toStatus],
+            description: patientStatusCopy[event.payload.toStatus],
+            status: event.payload.toStatus,
+            note: event.payload.note
+          };
+        case "prescription.workflow_updated": {
+          const workflowReason = event.payload.reason as PrescriptionWorkflowReason | undefined;
+          const delayCopy = getPatientDelayCopy({
+            workflowState: event.payload.toWorkflowState,
+            reason: workflowReason
+          });
+
+          return {
+            kind: "workflow",
+            occurredAt: event.payload.updatedAt,
+            title: getPatientWorkflowUpdateTitle(workflowReason),
+            description:
+              delayCopy ??
+              getPatientWorkflowStateCopy({
+                workflowState: event.payload.toWorkflowState,
+                reason: workflowReason
+              }),
+            workflowState: event.payload.toWorkflowState,
+            reason: workflowReason,
+            note: event.payload.note
+          };
+        }
+        case "prescription.shipment_progress_updated":
+          return {
+            kind: "shipment_progress",
+            occurredAt: event.payload.updatedAt,
+            title: getPatientShipmentProgressLabel(event.payload.shipmentProgress),
+            description:
+              getPatientShipmentProgressCopy(event.payload.shipmentProgress) ??
+              "Shipment progress was updated.",
+            shipmentProgress: event.payload.shipmentProgress,
+            note: event.payload.note
+          };
+        case "prescription.carrier_outreach_attempt_logged":
+          return {
+            kind: "carrier_outreach",
+            occurredAt: event.payload.attemptedAt,
+            title: "Carrier outreach logged",
+            description: `The pharmacy team contacted the delivery carrier to keep this shipment moving.`,
+            channel: event.payload.channel,
+            shipmentIssueSubtype: event.payload.shipmentIssueSubtype,
+            note: event.payload.note
+          };
+        case "prescription.shipment_resolved":
+          return {
+            kind: "shipment_resolution",
+            occurredAt: event.payload.resolvedAt,
+            title: `${getPatientShipmentResolutionLabel(event.payload.resolution)} update`,
+            description:
+              getPatientShipmentDelayDetail({
+                reason: "shipment_exception",
+                shipmentIssueSubtype: event.payload.shipmentIssueSubtype,
+                shipmentResolution: event.payload.resolution
+              }) ?? "The pharmacy team recorded a shipment recovery update.",
+            resolution: event.payload.resolution,
+            shipmentIssueSubtype: event.payload.shipmentIssueSubtype,
+            channel: event.payload.channel,
+            note: event.payload.note
+          };
+        case "prescription.refill_requested":
+          return {
+            kind: "refill_requested",
+            occurredAt: event.payload.requestedAt,
+            title: "Refill requested",
+            description: `A refill request for quantity ${event.payload.quantity} was sent to the pharmacy team.`,
+            quantity: event.payload.quantity,
+            note: event.payload.note
+          };
+        case "prescription.refill_reviewed":
+          return {
+            kind: "refill_reviewed",
+            occurredAt: event.payload.reviewedAt,
+            title: "Refill reviewed",
+            description: `The pharmacy team reviewed the refill request.`,
+            reviewedBy: event.payload.reviewedBy
+          };
+        case "prescription.patient_responded":
+          return {
+            kind: "patient_response",
+            occurredAt: event.payload.respondedAt,
+            title: "Patient response received",
+            description: "Your response was sent to the pharmacy team for review.",
+            message: event.payload.message
+          };
+      }
+    })
+    .sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt));
+}
+
+export async function buildPrescriptionStatusView(
+  prescriptionId: string
+): Promise<PrescriptionStatusView | null> {
+  const prescription = await getPrescriptionStatus(prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  const patient = await getPatient(prescription.patientId);
+
+  if (!patient) {
+    return null;
+  }
+
+  return {
+    prescription,
+    patient,
+    history: await getPrescriptionTimeline(prescriptionId),
+    timeline: await getPatientPrescriptionTimeline(prescriptionId),
+    patientResponseFollowUp:
+      prescription.workflowStateReason === "patient_response" &&
+      (prescription.workflowState === "paused" || prescription.workflowState === "blocked")
+        ? (await getPharmacistQueue()).find((item) => item.prescription.id === prescriptionId)?.patientResponseFollowUp
+        : undefined
+  };
+}
+
+export async function lookupPatientPrescriptionStatus(
+  prescriptionId: string,
+  dateOfBirth: string
+): Promise<PrescriptionStatusView | null> {
+  const statusView = await buildPrescriptionStatusView(prescriptionId);
+
+  if (!statusView) {
+    return null;
+  }
+
+  if (statusView.patient.dateOfBirth !== dateOfBirth) {
+    throw new Error("Date of birth does not match this prescription.");
+  }
+
+  return statusView;
 }
