@@ -3381,7 +3381,9 @@ export async function getPatientPrescriptionTimeline(
             | "prescription.shipment_resolved"
             | "prescription.refill_requested"
             | "prescription.refill_reviewed"
-            | "prescription.patient_responded";
+            | "prescription.patient_responded"
+            | "prescription.patient_response_reminder_sent"
+            | "prescription.patient_response_escalated";
         }
       > =>
         event.aggregateId === prescriptionId &&
@@ -3394,7 +3396,9 @@ export async function getPatientPrescriptionTimeline(
           event.eventType === "prescription.shipment_resolved" ||
           event.eventType === "prescription.refill_requested" ||
           event.eventType === "prescription.refill_reviewed" ||
-          event.eventType === "prescription.patient_responded"
+          event.eventType === "prescription.patient_responded" ||
+          event.eventType === "prescription.patient_response_reminder_sent" ||
+          event.eventType === "prescription.patient_response_escalated"
         )
     )
     .map((event): PatientPrescriptionTimelineEntry => {
@@ -3499,6 +3503,28 @@ export async function getPatientPrescriptionTimeline(
             title: "Patient response received",
             description: "Your response was sent to the pharmacy team for review.",
             message: event.payload.message
+          };
+        case "prescription.patient_response_reminder_sent":
+          return {
+            kind: "patient_response_reminder",
+            occurredAt: event.payload.remindedAt,
+            title: `Reminder ${event.payload.reminderNumber} sent`,
+            description:
+              event.payload.reminderNumber === 1
+                ? "The pharmacy team sent a reminder asking for your response."
+                : `The pharmacy team sent reminder ${event.payload.reminderNumber} asking for your response.`,
+            reminderNumber: event.payload.reminderNumber
+          };
+        case "prescription.patient_response_escalated":
+          return {
+            kind: "patient_response_escalated",
+            occurredAt: event.payload.escalatedAt,
+            title: "Follow-up escalated",
+            description:
+              event.payload.reminderCount > 0
+                ? `The pharmacy team escalated follow-up after ${event.payload.reminderCount} reminder${event.payload.reminderCount === 1 ? "" : "s"}.`
+                : "The pharmacy team escalated follow-up so the request can keep moving.",
+            reminderCount: event.payload.reminderCount
           };
       }
     })

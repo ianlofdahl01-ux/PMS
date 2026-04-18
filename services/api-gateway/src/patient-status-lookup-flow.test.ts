@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 type ApiGatewayModule = typeof import("./index");
 type UserServiceModule = typeof import("../../user-service/src/service");
+type EventServiceModule = typeof import("../../event-service/src/service");
 
 const currentDirectory = __dirname;
 const compiledExtension = path.extname(__filename) === ".js" ? ".js" : ".ts";
@@ -38,7 +39,12 @@ async function getAvailablePort() {
 }
 
 async function withIsolatedWorkspace<T>(
-  run: (modules: { apiGateway: ApiGatewayModule; userService: UserServiceModule; apiBaseUrl: string }) => Promise<T>
+  run: (modules: {
+    apiGateway: ApiGatewayModule;
+    userService: UserServiceModule;
+    eventService: EventServiceModule;
+    apiBaseUrl: string;
+  }) => Promise<T>
 ) {
   const originalCwd = process.cwd();
   const originalEnv = {
@@ -71,11 +77,14 @@ async function withIsolatedWorkspace<T>(
     const userService = (await import(
       `${pathToFileURL(path.join(currentDirectory, `../../user-service/src/service${compiledExtension}`)).href}?t=${Date.now()}`
     )) as UserServiceModule;
+    const eventService = (await import(
+      `${pathToFileURL(path.join(currentDirectory, `../../event-service/src/service${compiledExtension}`)).href}?t=${Date.now()}`
+    )) as EventServiceModule;
 
     await apiGateway.startServer();
 
     try {
-      return await run({ apiGateway, userService, apiBaseUrl });
+      return await run({ apiGateway, userService, eventService, apiBaseUrl });
     } finally {
       await apiGateway.stopServer();
     }
@@ -123,7 +132,7 @@ async function patchJson(url: string, body: unknown, token: string) {
 }
 
 async function run() {
-  await withIsolatedWorkspace(async ({ userService, apiBaseUrl }) => {
+  await withIsolatedWorkspace(async ({ userService, eventService, apiBaseUrl }) => {
     const intake = await postJson(`${apiBaseUrl}/intake`, {
       firstName: "Taylor",
       lastName: "Lookup",
@@ -177,6 +186,33 @@ async function run() {
       token
     );
     assert.equal(waitingOnPatient.response.status, 200);
+    const patientResponseWorkflowUpdatedAt = waitingOnPatient.payload.workflowStateUpdatedAt as string;
+
+    await eventService.publishDomainEvent({
+      eventType: "prescription.patient_response_reminder_sent",
+      aggregateType: "prescription",
+      aggregateId: prescriptionId,
+      payload: {
+        prescriptionId,
+        patientId: intake.payload.patient.id as string,
+        workflowUpdatedAt: patientResponseWorkflowUpdatedAt,
+        reminderNumber: 1,
+        remindedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString()
+      }
+    });
+
+    await eventService.publishDomainEvent({
+      eventType: "prescription.patient_response_escalated",
+      aggregateType: "prescription",
+      aggregateId: prescriptionId,
+      payload: {
+        prescriptionId,
+        patientId: intake.payload.patient.id as string,
+        workflowUpdatedAt: patientResponseWorkflowUpdatedAt,
+        reminderCount: 1,
+        escalatedAt: new Date(Date.now() - 15 * 60 * 1000).toISOString()
+      }
+    });
 
     const patientReply = await postJson(`${apiBaseUrl}/prescriptions/${prescriptionId}/patient-response`, {
       message: "My delivery address is confirmed."
@@ -293,6 +329,18 @@ async function run() {
       verifiedLookup.payload.timeline.some(
         (entry: { kind: string; title: string }) =>
           entry.kind === "patient_response" && entry.title === "Patient response received"
+      )
+    );
+    assert.ok(
+      verifiedLookup.payload.timeline.some(
+        (entry: { kind: string; title: string }) =>
+          entry.kind === "patient_response_reminder" && entry.title === "Reminder 1 sent"
+      )
+    );
+    assert.ok(
+      verifiedLookup.payload.timeline.some(
+        (entry: { kind: string; title: string }) =>
+          entry.kind === "patient_response_escalated" && entry.title === "Follow-up escalated"
       )
     );
 

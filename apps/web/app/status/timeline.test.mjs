@@ -266,6 +266,38 @@ run("buildTimelineChapterSummary shows received copy after a patient reply", () 
   assert.match(summary?.nextStep ?? "", /reviewing your update now/i);
 });
 
+run("buildTimelineChapterSummary keeps patient action visible for reminder and escalation updates", () => {
+  const statusView = buildStatusView();
+  statusView.prescription.workflowState = "paused";
+  statusView.prescription.workflowStateReason = "patient_response";
+  statusView.prescription.patientFacingAsk = "Please confirm whether the package can be left with the front desk.";
+  statusView.timeline = [
+    {
+      kind: "patient_response_escalated",
+      occurredAt: "2026-04-07T11:00:00.000Z",
+      title: "Follow-up escalated",
+      description: "The pharmacy team escalated follow-up after 1 reminder.",
+      reminderCount: 1
+    },
+    {
+      kind: "patient_response_reminder",
+      occurredAt: "2026-04-07T10:30:00.000Z",
+      title: "Reminder 1 sent",
+      description: "The pharmacy team sent a reminder asking for your response.",
+      reminderNumber: 1
+    }
+  ];
+
+  const chapter = buildTimelineChapters(statusView)[0];
+  const summary = buildTimelineChapterSummary(chapter, statusView.prescription);
+
+  assert.equal(summary?.requiresPatientAction, true);
+  assert.equal(summary?.currentIssue, "Your reply is still needed and the request has been escalated.");
+  assert.match(summary?.nextStep ?? "", /front desk/i);
+  assert.equal(buildTimelineBadge(statusView.timeline[0]), "Escalated");
+  assert.equal(buildTimelineShortTitle(statusView.timeline[1]), "Reminder 1 sent");
+});
+
 run("buildStatusPageHref preserves context and includes timeline chapter filter", () => {
   const href = buildStatusPageHref({
     prescriptionId: "rx-123",

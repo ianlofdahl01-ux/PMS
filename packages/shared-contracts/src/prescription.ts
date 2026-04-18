@@ -301,6 +301,20 @@ export type PatientPrescriptionTimelineEntry =
       title: string;
       description: string;
       message: string;
+    }
+  | {
+      kind: "patient_response_reminder";
+      occurredAt: string;
+      title: string;
+      description: string;
+      reminderNumber: number;
+    }
+  | {
+      kind: "patient_response_escalated";
+      occurredAt: string;
+      title: string;
+      description: string;
+      reminderCount: number;
     };
 
 export type PrescriptionStatusView = {

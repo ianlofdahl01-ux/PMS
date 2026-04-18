@@ -130,6 +130,34 @@ function getProgressSummaryForEntry(entry, prescription) {
     };
   }
 
+  if (entry.kind === "patient_response_reminder") {
+    return {
+      currentIssue: "The pharmacy team is still waiting on your reply.",
+      nextStep:
+        prescription
+          ? getPatientActionAsk(
+              prescription,
+              "Reply below or contact the pharmacy team directly so work can continue."
+            )
+          : "Reply below or contact the pharmacy team directly so work can continue.",
+      requiresPatientAction: true
+    };
+  }
+
+  if (entry.kind === "patient_response_escalated") {
+    return {
+      currentIssue: "Your reply is still needed and the request has been escalated.",
+      nextStep:
+        prescription
+          ? getPatientActionAsk(
+              prescription,
+              "Reply below or contact the pharmacy team directly so the escalated follow-up can move forward."
+            )
+          : "Reply below or contact the pharmacy team directly so the escalated follow-up can move forward.",
+      requiresPatientAction: true
+    };
+  }
+
   if (entry.kind === "workflow") {
     return getProgressSummaryForReason(entry.reason);
   }
@@ -295,6 +323,12 @@ export function buildTimelineMeta(entry) {
       return `Reviewed by ${entry.reviewedBy}.`;
     case "patient_response":
       return "Response delivered to the pharmacy team.";
+    case "patient_response_reminder":
+      return `Reminder ${entry.reminderNumber} was sent.`;
+    case "patient_response_escalated":
+      return entry.reminderCount > 0
+        ? `Follow-up escalated after ${entry.reminderCount} reminder${entry.reminderCount === 1 ? "" : "s"}.`
+        : "Follow-up was escalated.";
   }
 }
 
@@ -314,6 +348,10 @@ export function buildTimelineShortTitle(entry) {
       return "Refill reviewed";
     case "patient_response":
       return "Patient replied";
+    case "patient_response_reminder":
+      return `Reminder ${entry.reminderNumber} sent`;
+    case "patient_response_escalated":
+      return "Follow-up escalated";
     case "status":
       return entry.title;
   }
@@ -354,6 +392,10 @@ export function buildTimelineBadge(entry) {
       return "Refill reviewed";
     case "patient_response":
       return "Patient reply";
+    case "patient_response_reminder":
+      return `Reminder ${entry.reminderNumber}`;
+    case "patient_response_escalated":
+      return "Escalated";
     case "status":
       return milestoneLabel[entry.status];
   }
@@ -372,6 +414,8 @@ export function getTimelineChapterId(entry) {
     case "status":
     case "workflow":
     case "patient_response":
+    case "patient_response_reminder":
+    case "patient_response_escalated":
       return "progress";
   }
 }
@@ -437,9 +481,13 @@ export function buildTimelineChapterSummary(chapter, prescription) {
         currentIssue: progressSummary.currentIssue,
         latestAction: `${buildTimelineShortTitle(latestEntry)} on ${latestEntry.occurredAt}.`,
         nextStep:
-          latestEntry.kind === "workflow" &&
-          latestEntry.reason &&
-          (latestEntry.reason === "patient_response" || latestEntry.reason === "payment_outreach") &&
+          (
+            (latestEntry.kind === "workflow" &&
+              latestEntry.reason &&
+              (latestEntry.reason === "patient_response" || latestEntry.reason === "payment_outreach")) ||
+            latestEntry.kind === "patient_response_reminder" ||
+            latestEntry.kind === "patient_response_escalated"
+          ) &&
           prescription
             ? getPatientActionAsk(prescription, progressSummary.nextStep)
             : progressSummary.nextStep,
