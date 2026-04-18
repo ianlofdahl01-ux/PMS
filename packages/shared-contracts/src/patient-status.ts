@@ -32,11 +32,14 @@ const patientShipmentProgressCopy: Record<ShipmentProgress, string> = {
 
 const patientWorkflowReasonCopy: Partial<Record<PrescriptionWorkflowReason, string>> = {
   insurance_issue: "There is a coverage or insurance question to resolve before this prescription can keep moving.",
+  inventory_shortage: "A supply issue is still holding this prescription before it can keep moving.",
   fulfillment_delay: "Delivery or pickup details still need to be confirmed before this prescription can continue.",
   shipment_exception: "There is a delivery problem with this shipment, and the pharmacy team is working on it.",
   patient_response: "The pharmacy team still needs one more response from you before this prescription can continue.",
   payment_outreach: "Payment details still need to be confirmed before this prescription can continue.",
-  provider_question: "The pharmacy team is waiting on information from your prescriber before this prescription can continue."
+  provider_question: "The pharmacy team is waiting on information from your prescriber before this prescription can continue.",
+  clinical_review: "A pharmacist is reviewing the prescription details before this prescription can continue.",
+  other: "The pharmacy team is tracking an active prescription update before this prescription can continue."
 };
 
 export function buildPatientResponseReminderMessage(prescriptionId: string) {
