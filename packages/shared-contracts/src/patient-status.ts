@@ -23,6 +23,18 @@ export const patientStatusCopy: Record<PrescriptionStatus, string> = {
   shipped: "Your prescription has shipped."
 };
 
+export const patientStatusLabel: Record<PrescriptionStatus, string> = {
+  received: "Received",
+  under_review: "Pharmacist review",
+  payment_pending: "Payment check",
+  ready_for_fulfillment: "Ready to fill",
+  shipped: "Shipped"
+};
+
+export function getPatientStatusLabel(status: PrescriptionStatus) {
+  return patientStatusLabel[status];
+}
+
 const patientShipmentProgressCopy: Record<ShipmentProgress, string> = {
   label_created: "A shipping label was created for your prescription.",
   in_transit: "Your prescription is in transit.",

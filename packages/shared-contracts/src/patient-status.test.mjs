@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildPatientWorkflowMessage, getPatientDelayCopy } from "./patient-status.ts";
+import { buildPatientWorkflowMessage, getPatientDelayCopy, getPatientStatusLabel } from "./patient-status.ts";
 
 function run(name, fn) {
   try {
@@ -34,4 +34,9 @@ run("buildPatientWorkflowMessage includes generic other guidance with reference 
 
   assert.match(message ?? "", /active prescription update/i);
   assert.match(message ?? "", /rx-123/i);
+});
+
+run("getPatientStatusLabel returns patient-friendly milestone labels", () => {
+  assert.equal(getPatientStatusLabel("payment_pending"), "Payment check");
+  assert.equal(getPatientStatusLabel("ready_for_fulfillment"), "Ready to fill");
 });

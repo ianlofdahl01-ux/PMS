@@ -9,6 +9,7 @@ import {
   getPatientShipmentProgressLabel,
   getPatientShipmentProgressCopy,
   getPatientShipmentResolutionLabel,
+  getPatientStatusLabel,
   getPatientShipmentDelayDetail,
   getPatientWorkflowStateCopy,
   getPatientWorkflowUpdateTitle,
@@ -51,14 +52,6 @@ const milestoneOrder: PrescriptionStatusView["prescription"]["status"][] = [
   "ready_for_fulfillment",
   "shipped"
 ];
-
-const milestoneLabel: Record<PrescriptionStatusView["prescription"]["status"], string> = {
-  received: "Received",
-  under_review: "Pharmacist review",
-  payment_pending: "Payment check",
-  ready_for_fulfillment: "Ready to fill",
-  shipped: "Shipped"
-};
 
 type TimelineChapterId = "progress" | "refill" | "shipment_recovery" | "delivery";
 
@@ -623,7 +616,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
             ) : null}
             <article className="timelineItem">
               <h2>Current status</h2>
-              <p>{prescription.status}</p>
+              <p>{getPatientStatusLabel(prescription.status)}</p>
               <p>{patientStatusCopy[prescription.status]}</p>
               {delayCopy ? (
                 <p className="mutedCopy">
@@ -650,8 +643,8 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
 
                   return (
                     <article className={`milestoneCard milestone-${state}`} key={status}>
-                      <p className="eyebrow">{milestoneLabel[status]}</p>
-                      <h2>{status}</h2>
+                      <p className="eyebrow">{getPatientStatusLabel(status)}</p>
+                      <h2>{getPatientStatusLabel(status)}</h2>
                       <p>{patientStatusCopy[status]}</p>
                       <p>{matchingHistory ? formatDateTime(matchingHistory.occurredAt) : "Not reached yet"}</p>
                     </article>
