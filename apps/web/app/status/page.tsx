@@ -29,6 +29,7 @@ import {
   formatStatusSuccessMessage
 } from "./feedback.mjs";
 import { buildCurrentPatientAction } from "./action-required.mjs";
+import { buildDelayCopy } from "./delay-copy.mjs";
 import { buildNextStepCopy } from "./next-step.mjs";
 import {
   buildPriorityTimelineFocus,
@@ -208,59 +209,6 @@ function buildShipmentRecoveryCopy(statusView: PrescriptionStatusView) {
     support: latestCarrierOutreach
       ? `Most recent carrier follow-up used ${getPatientCarrierOutreachChannelLabel(latestCarrierOutreach.channel)} on ${formatDateTime(latestCarrierOutreach.occurredAt)}.`
       : "Carrier follow-up details will appear here as soon as the pharmacy team posts them."
-  };
-}
-
-function buildDelayCopy(statusView: PrescriptionStatusView) {
-  if (statusView.prescription.outreachResolution === "unable_to_reach") {
-    return {
-      title: "Contact needed",
-      body: "The pharmacy team still needs information from you before this prescription can continue.",
-      detail: "Please contact the pharmacy team directly so they can reopen the request."
-    };
-  }
-
-  const delayCopy = getPatientDelayCopy({
-    workflowState: statusView.prescription.workflowState,
-    reason: statusView.prescription.workflowStateReason
-  });
-
-  if (!delayCopy) {
-    return null;
-  }
-
-  return {
-    title: getPatientWorkflowUpdateTitle(statusView.prescription.workflowStateReason),
-    body: delayCopy,
-    detail:
-      getPatientInsuranceDelayDetail({
-        reason: statusView.prescription.workflowStateReason,
-        insuranceIssueSubtype: statusView.prescription.insuranceIssueSubtype,
-        insuranceResolution: statusView.prescription.insuranceResolution
-      }) ??
-      getPatientPrescriberDelayDetail({
-        reason: statusView.prescription.workflowStateReason,
-        prescriberIssueSubtype: statusView.prescription.prescriberIssueSubtype,
-        prescriberResolution: statusView.prescription.prescriberResolution
-      }) ??
-      getPatientInventoryDelayDetail({
-        reason: statusView.prescription.workflowStateReason,
-        inventoryIssueSubtype: statusView.prescription.inventoryIssueSubtype,
-        inventoryResolution: statusView.prescription.inventoryResolution
-      }) ??
-      getPatientSchedulingDelayDetail({
-        reason: statusView.prescription.workflowStateReason,
-        schedulingFulfillmentIssueSubtype: statusView.prescription.schedulingFulfillmentIssueSubtype,
-        schedulingFulfillmentResolution: statusView.prescription.schedulingFulfillmentResolution
-      }) ??
-      getPatientShipmentDelayDetail({
-        reason: statusView.prescription.workflowStateReason,
-        shipmentIssueSubtype: statusView.prescription.shipmentIssueSubtype,
-        shipmentResolution: statusView.prescription.shipmentResolution
-      }) ??
-      (statusView.prescription.workflowStateUpdatedAt
-        ? `Last updated ${formatDateTime(statusView.prescription.workflowStateUpdatedAt)}.`
-        : "The pharmacy team will post another update here as soon as work can continue.")
   };
 }
 
