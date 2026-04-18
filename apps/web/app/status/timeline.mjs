@@ -121,7 +121,12 @@ function getProgressSummaryForReason(reason) {
 function getProgressSummaryForEntry(entry, prescription) {
   if (entry.kind === "patient_response") {
     return {
-      currentIssue: "Your response has been received.",
+      currentIssue:
+        entry.responseKind === "shipment_confirmation"
+          ? "Your delivery confirmation has been received."
+          : entry.responseKind === "payment_follow_up"
+            ? "Your payment update has been received."
+            : "Your response has been received.",
       nextStep:
         prescription?.workflowState === "pending"
           ? "A pharmacist is reviewing your update now and will post the next step here."
@@ -322,7 +327,11 @@ export function buildTimelineMeta(entry) {
     case "refill_reviewed":
       return `Reviewed by ${entry.reviewedBy}.`;
     case "patient_response":
-      return "Response delivered to the pharmacy team.";
+      return entry.responseKind === "shipment_confirmation"
+        ? "Delivery confirmation delivered to the pharmacy team."
+        : entry.responseKind === "payment_follow_up"
+          ? "Payment update delivered to the pharmacy team."
+          : "Response delivered to the pharmacy team.";
     case "patient_response_reminder":
       return `Reminder ${entry.reminderNumber} was sent.`;
     case "patient_response_escalated":
@@ -347,7 +356,11 @@ export function buildTimelineShortTitle(entry) {
     case "refill_reviewed":
       return "Refill reviewed";
     case "patient_response":
-      return "Patient replied";
+      return entry.responseKind === "shipment_confirmation"
+        ? "Delivery confirmation received"
+        : entry.responseKind === "payment_follow_up"
+          ? "Payment update received"
+          : "Patient replied";
     case "patient_response_reminder":
       return `Reminder ${entry.reminderNumber} sent`;
     case "patient_response_escalated":
@@ -391,7 +404,11 @@ export function buildTimelineBadge(entry) {
     case "refill_reviewed":
       return "Refill reviewed";
     case "patient_response":
-      return "Patient reply";
+      return entry.responseKind === "shipment_confirmation"
+        ? "Delivery confirmation"
+        : entry.responseKind === "payment_follow_up"
+          ? "Payment update"
+          : "Patient reply";
     case "patient_response_reminder":
       return `Reminder ${entry.reminderNumber}`;
     case "patient_response_escalated":
@@ -629,6 +646,10 @@ export function buildStatusPageHref(input) {
 
   if (input.error) {
     params.set("error", input.error);
+  }
+
+  if (input.responseKind) {
+    params.set("responseKind", input.responseKind);
   }
 
   if (input.timelineChapter) {

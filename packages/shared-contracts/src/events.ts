@@ -420,6 +420,7 @@ export type DomainEvent =
         prescriptionId: string;
         patientId: string;
         previousWorkflowState: PrescriptionWorkflowState;
+        responseKind: "patient_response" | "payment_follow_up" | "shipment_confirmation";
         message: string;
         respondedAt: string;
       };

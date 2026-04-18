@@ -327,8 +327,10 @@ async function run() {
     );
     assert.ok(
       verifiedLookup.payload.timeline.some(
-        (entry: { kind: string; title: string }) =>
-          entry.kind === "patient_response" && entry.title === "Patient response received"
+        (entry: { kind: string; title: string; responseKind?: string }) =>
+          entry.kind === "patient_response" &&
+          entry.title === "Patient response received" &&
+          entry.responseKind === "patient_response"
       )
     );
     assert.ok(
@@ -412,8 +414,10 @@ async function run() {
     assert.equal(shipmentLookupAfterReply.response.status, 200);
     assert.ok(
       shipmentLookupAfterReply.payload.timeline.some(
-        (entry: { kind: string; message?: string }) =>
+        (entry: { kind: string; title: string; responseKind?: string; message?: string }) =>
           entry.kind === "patient_response" &&
+          entry.title === "Delivery confirmation received" &&
+          entry.responseKind === "shipment_confirmation" &&
           entry.message === "Use gate code 2468 and my concierge can sign tomorrow afternoon."
       )
     );
@@ -459,8 +463,10 @@ async function run() {
     assert.equal(paymentLookupAfterReply.response.status, 200);
     assert.ok(
       paymentLookupAfterReply.payload.timeline.some(
-        (entry: { kind: string; message?: string }) =>
+        (entry: { kind: string; title: string; responseKind?: string; message?: string }) =>
           entry.kind === "patient_response" &&
+          entry.title === "Payment update received" &&
+          entry.responseKind === "payment_follow_up" &&
           entry.message === "Call me at 555-0700 after 4 PM and I can provide the new HSA card."
       )
     );

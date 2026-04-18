@@ -389,6 +389,7 @@ type StatusPageProps = {
     action?: string;
     errorAction?: string;
     error?: string;
+    responseKind?: string;
     timelineChapter?: string;
   }>;
 };
@@ -426,6 +427,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
   const action = resolvedSearchParams?.action;
   const errorAction = resolvedSearchParams?.errorAction;
   const errorDetail = resolvedSearchParams?.error;
+  const responseKind = resolvedSearchParams?.responseKind;
   const requestedTimelineChapter = isTimelineChapterId(resolvedSearchParams?.timelineChapter)
     ? (resolvedSearchParams?.timelineChapter as TimelineChapterId)
     : undefined;
@@ -470,10 +472,10 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
     submitted
       ? `Intake submitted for ${medicationName ?? "the requested medication"}. Save prescription ID ${prescriptionId} if you want to look this record up later. This prescription will also appear in your recent lookups on this device.`
       : updated
-        ? formatStatusSuccessMessage(action, prescriptionId)
+        ? formatStatusSuccessMessage(action, prescriptionId, responseKind)
         : null;
   const errorMessage = errorAction
-    ? formatStatusErrorMessage(errorAction, prescriptionId, errorDetail)
+    ? formatStatusErrorMessage(errorAction, prescriptionId, errorDetail, responseKind)
     : null;
 
   return (
@@ -513,6 +515,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                       action,
                       errorAction,
                       error: errorDetail,
+                      responseKind,
                       timelineChapter: priorityTimelineFocus.chapterId
                     })}
                   >
@@ -541,6 +544,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                       action,
                       errorAction,
                       error: errorDetail,
+                      responseKind,
                       timelineChapter: currentPatientAction.timelineChapter
                     })}
                   >
@@ -551,6 +555,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                   <form action={submitPatientResponse} className="form">
                     <input type="hidden" name="prescriptionId" value={prescription.id} />
                     <input type="hidden" name="patientName" value={patientName} />
+                    <input type="hidden" name="responseKind" value={currentPatientAction.kind} />
                     <label>
                       {currentPatientAction.responseLabel}
                       <textarea
@@ -794,6 +799,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                     action,
                     errorAction,
                     error: errorDetail
+                    ,responseKind
                   })}
                 >
                   All updates
@@ -811,6 +817,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                         action,
                         errorAction,
                         error: errorDetail,
+                        responseKind,
                         timelineChapter: chapter.id
                       })}
                     >

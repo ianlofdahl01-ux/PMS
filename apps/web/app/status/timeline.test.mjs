@@ -6,6 +6,7 @@ import {
   buildTimelineChapterSummary,
   buildTimelineChapters,
   buildTimelineHighlights,
+  buildTimelineMeta,
   buildTimelineShortTitle,
   isTimelineChapterId
 } from "./timeline.mjs";
@@ -254,6 +255,7 @@ run("buildTimelineChapterSummary shows received copy after a patient reply", () 
       occurredAt: "2026-04-07T10:30:00.000Z",
       title: "Patient response received",
       description: "Your response was sent to the pharmacy team for review.",
+      responseKind: "patient_response",
       message: "My delivery address is confirmed."
     }
   ];
@@ -264,6 +266,32 @@ run("buildTimelineChapterSummary shows received copy after a patient reply", () 
   assert.equal(summary?.requiresPatientAction, false);
   assert.equal(summary?.currentIssue, "Your response has been received.");
   assert.match(summary?.nextStep ?? "", /reviewing your update now/i);
+});
+
+run("buildTimelineChapterSummary uses shipment and payment labels for patient replies", () => {
+  const shipmentEntry = {
+    kind: "patient_response",
+    occurredAt: "2026-04-07T12:00:00.000Z",
+    title: "Delivery confirmation received",
+    description: "Your delivery confirmation was sent to the pharmacy team for review.",
+    responseKind: "shipment_confirmation",
+    message: "Use gate code 2468."
+  };
+  const paymentEntry = {
+    kind: "patient_response",
+    occurredAt: "2026-04-07T13:00:00.000Z",
+    title: "Payment update received",
+    description: "Your payment update was sent to the pharmacy team for review.",
+    responseKind: "payment_follow_up",
+    message: "Call me after 4 PM."
+  };
+
+  assert.equal(buildTimelineBadge(shipmentEntry), "Delivery confirmation");
+  assert.equal(buildTimelineShortTitle(shipmentEntry), "Delivery confirmation received");
+  assert.match(buildTimelineMeta(shipmentEntry), /Delivery confirmation delivered/i);
+  assert.equal(buildTimelineBadge(paymentEntry), "Payment update");
+  assert.equal(buildTimelineShortTitle(paymentEntry), "Payment update received");
+  assert.match(buildTimelineMeta(paymentEntry), /Payment update delivered/i);
 });
 
 run("buildTimelineChapterSummary keeps patient action visible for reminder and escalation updates", () => {

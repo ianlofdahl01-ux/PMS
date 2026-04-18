@@ -35,7 +35,19 @@ export function buildStatusErrorHref(action, detail, extraParams = {}) {
   return `/status?${params.toString()}`;
 }
 
-export function formatStatusSuccessMessage(action, prescriptionId) {
+function formatResponseKindLabel(responseKind) {
+  switch (responseKind) {
+    case "shipment_confirmation":
+      return "delivery confirmation";
+    case "payment_follow_up":
+      return "payment update";
+    case "patient_response":
+    default:
+      return "response";
+  }
+}
+
+export function formatStatusSuccessMessage(action, prescriptionId, responseKind) {
   switch (action) {
     case "lookup_verified":
       return prescriptionId
@@ -47,8 +59,8 @@ export function formatStatusSuccessMessage(action, prescriptionId) {
         : "Your recent prescription was reopened.";
     case "responded":
       return prescriptionId
-        ? `Your response was sent to the pharmacy team for prescription ${prescriptionId}.`
-        : "Your response was sent to the pharmacy team.";
+        ? `Your ${formatResponseKindLabel(responseKind)} was sent to the pharmacy team for prescription ${prescriptionId}.`
+        : `Your ${formatResponseKindLabel(responseKind)} was sent to the pharmacy team.`;
     case "refill_requested":
       return prescriptionId
         ? `A refill request was sent for prescription ${prescriptionId}.`
@@ -64,14 +76,14 @@ export function formatStatusSuccessMessage(action, prescriptionId) {
   }
 }
 
-export function formatStatusErrorMessage(action, prescriptionId, detail) {
+export function formatStatusErrorMessage(action, prescriptionId, detail, responseKind) {
   switch (action) {
     case "lookup_verified":
       return detail ?? "We could not verify that prescription. Re-enter the prescription ID and date of birth.";
     case "reopened_recent":
       return detail ?? "That recent prescription could not be reopened. Verify it again with your date of birth.";
     case "responded":
-      return detail ?? "Your response could not be sent right now.";
+      return detail ?? `Your ${formatResponseKindLabel(responseKind)} could not be sent right now.`;
     case "refill_requested":
       return detail ?? "Your refill request could not be sent right now.";
     case "preferences_updated":

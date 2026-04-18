@@ -300,6 +300,7 @@ export type PatientPrescriptionTimelineEntry =
       occurredAt: string;
       title: string;
       description: string;
+      responseKind: "patient_response" | "payment_follow_up" | "shipment_confirmation";
       message: string;
     }
   | {

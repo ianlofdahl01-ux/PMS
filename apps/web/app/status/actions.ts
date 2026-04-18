@@ -102,10 +102,20 @@ export async function submitPatientResponse(formData: FormData) {
   const prescriptionId = formData.get("prescriptionId");
   const patientName = formData.get("patientName");
   const message = formData.get("message");
+  const responseKind = formData.get("responseKind");
+  const normalizedResponseKind =
+    typeof responseKind === "string" &&
+    (responseKind === "patient_response" ||
+      responseKind === "shipment_confirmation" ||
+      responseKind === "payment_follow_up")
+      ? responseKind
+      : "patient_response";
 
   if (typeof prescriptionId !== "string" || typeof message !== "string") {
     redirect(
-      buildStatusErrorHref("responded", "Enter a response before sending it to the pharmacy team.", {})
+      buildStatusErrorHref("responded", "Enter a response before sending it to the pharmacy team.", {
+        responseKind: normalizedResponseKind
+      })
     );
   }
 
@@ -129,14 +139,16 @@ export async function submitPatientResponse(formData: FormData) {
     redirect(
       buildStatusErrorHref("responded", detail, {
         prescriptionId: trimmedPrescriptionId,
-        patientName: typeof patientName === "string" ? patientName : undefined
+        patientName: typeof patientName === "string" ? patientName : undefined,
+        responseKind: normalizedResponseKind
       })
     );
   }
 
   redirect(
     buildStatusSuccessHref(trimmedPrescriptionId, "responded", {
-      patientName: typeof patientName === "string" ? patientName : undefined
+      patientName: typeof patientName === "string" ? patientName : undefined,
+      responseKind: normalizedResponseKind
     })
   );
 }

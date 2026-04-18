@@ -2059,6 +2059,12 @@ export async function recordPatientResponse(
   const previousWorkflowState = prescription.workflowState;
   const respondedAt = new Date().toISOString();
   const trimmedMessage = message.trim();
+  const responseKind =
+    prescription.workflowStateReason === "shipment_exception"
+      ? "shipment_confirmation"
+      : prescription.workflowStateReason === "payment_outreach"
+        ? "payment_follow_up"
+        : "patient_response";
   const outreachResolutionNote =
     prescription.workflowStateReason === "shipment_exception"
       ? "Patient sent delivery confirmation through the status page."
@@ -2102,6 +2108,7 @@ export async function recordPatientResponse(
           prescriptionId,
           patientId: prescription.patientId,
           previousWorkflowState,
+          responseKind,
           message: trimmedMessage,
           respondedAt
         }
@@ -3516,8 +3523,19 @@ export async function getPatientPrescriptionTimeline(
           return {
             kind: "patient_response",
             occurredAt: event.payload.respondedAt,
-            title: "Patient response received",
-            description: "Your response was sent to the pharmacy team for review.",
+            title:
+              event.payload.responseKind === "shipment_confirmation"
+                ? "Delivery confirmation received"
+                : event.payload.responseKind === "payment_follow_up"
+                  ? "Payment update received"
+                  : "Patient response received",
+            description:
+              event.payload.responseKind === "shipment_confirmation"
+                ? "Your delivery confirmation was sent to the pharmacy team for review."
+                : event.payload.responseKind === "payment_follow_up"
+                  ? "Your payment update was sent to the pharmacy team for review."
+                  : "Your response was sent to the pharmacy team for review.",
+            responseKind: event.payload.responseKind,
             message: event.payload.message
           };
         case "prescription.patient_response_reminder_sent":

@@ -54,6 +54,14 @@ run("formatStatusSuccessMessage returns action-specific copy", () => {
     formatStatusSuccessMessage("preferences_updated", "rx-456"),
     "Notification preferences were updated for prescription rx-456."
   );
+  assert.equal(
+    formatStatusSuccessMessage("responded", "rx-789", "shipment_confirmation"),
+    "Your delivery confirmation was sent to the pharmacy team for prescription rx-789."
+  );
+  assert.equal(
+    formatStatusSuccessMessage("responded", "rx-790", "payment_follow_up"),
+    "Your payment update was sent to the pharmacy team for prescription rx-790."
+  );
 });
 
 run("formatStatusErrorMessage returns friendly fallback copy", () => {
@@ -64,5 +72,9 @@ run("formatStatusErrorMessage returns friendly fallback copy", () => {
   assert.equal(
     formatStatusErrorMessage("responded", "rx-123", "Please enter a longer message."),
     "Please enter a longer message."
+  );
+  assert.equal(
+    formatStatusErrorMessage("responded", "rx-123", undefined, "shipment_confirmation"),
+    "Your delivery confirmation could not be sent right now."
   );
 });
