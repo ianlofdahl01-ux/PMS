@@ -4,6 +4,27 @@ function getLatestTimelineEntry(timeline, predicate) {
     .find(predicate);
 }
 
+function getResponseAcknowledgementCopy(responseKind) {
+  switch (responseKind) {
+    case "shipment_confirmation":
+      return {
+        title: "Delivery confirmation received",
+        summary: "Your delivery confirmation was received and sent back to the pharmacy team."
+      };
+    case "payment_follow_up":
+      return {
+        title: "Payment update received",
+        summary: "Your payment update was received and sent to the pharmacy team."
+      };
+    case "patient_response":
+    default:
+      return {
+        title: "Response received",
+        summary: "Your response was received and sent to the pharmacy team."
+      };
+  }
+}
+
 function getLatestPatientResponseAcknowledgement(statusView) {
   const { prescription, timeline } = statusView;
 
@@ -42,18 +63,18 @@ function getLatestPatientResponseAcknowledgement(statusView) {
 
   const timelineChapter =
     latestWaitingContext?.kind === "shipment_resolution" ? "shipment_recovery" : "progress";
-  const summary =
+  const acknowledgementCopy =
     latestWaitingContext?.kind === "shipment_resolution"
-      ? "Your delivery confirmation was received and sent back to the pharmacy team."
+      ? getResponseAcknowledgementCopy("shipment_confirmation")
       : latestWaitingContext?.kind === "workflow" && latestWaitingContext.reason === "payment_outreach"
-        ? "Your payment update was received and sent to the pharmacy team."
-        : "Your response was received and sent to the pharmacy team.";
+        ? getResponseAcknowledgementCopy("payment_follow_up")
+        : getResponseAcknowledgementCopy(latestPatientResponse.responseKind);
 
   return {
     kind: "response_received",
-    title: "Response received",
+    title: acknowledgementCopy.title,
     eyebrow: "Under pharmacist review",
-    summary,
+    summary: acknowledgementCopy.summary,
     detail: `Submitted ${new Date(latestPatientResponse.occurredAt).toLocaleString()}. The pharmacy team is reviewing your update and will post the next step here.`,
     timelineChapter,
     responseReceived: latestPatientResponse.message
