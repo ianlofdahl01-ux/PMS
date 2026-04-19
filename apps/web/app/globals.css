@@ -1,13 +1,19 @@
 :root {
-  --bg: #f4efe7;
-  --surface: rgba(255, 251, 245, 0.88);
-  --card: #fff9f0;
-  --text: #1f1d1a;
-  --muted: #6d655b;
-  --accent: #0f766e;
-  --accent-strong: #115e59;
-  --border: rgba(31, 29, 26, 0.08);
-  --shadow: 0 24px 60px rgba(31, 29, 26, 0.12);
+  --bg: #edf4f8;
+  --surface: rgba(250, 253, 255, 0.9);
+  --card: #f8fbfd;
+  --text: #16202a;
+  --muted: #5f7183;
+  --accent: #1f6fb2;
+  --accent-strong: #174f80;
+  --calm: #1f8a7a;
+  --calm-strong: #166457;
+  --alert: #b7791f;
+  --alert-strong: #8a5a16;
+  --danger: #b45309;
+  --danger-strong: #9a3412;
+  --border: rgba(22, 32, 42, 0.08);
+  --shadow: 0 24px 60px rgba(22, 32, 42, 0.11);
 }
 
 * {
@@ -20,8 +26,9 @@ body {
   padding: 0;
   min-height: 100%;
   background:
-    radial-gradient(circle at top, rgba(15, 118, 110, 0.16), transparent 30%),
-    linear-gradient(180deg, #fcf7f0 0%, var(--bg) 100%);
+    radial-gradient(circle at top, rgba(31, 111, 178, 0.16), transparent 28%),
+    radial-gradient(circle at right top, rgba(31, 138, 122, 0.12), transparent 24%),
+    linear-gradient(180deg, #f8fbfd 0%, var(--bg) 100%);
   color: var(--text);
   font-family: Georgia, "Times New Roman", serif;
 }
@@ -36,8 +43,8 @@ a {
   top: 0;
   z-index: 10;
   backdrop-filter: blur(18px);
-  background: rgba(252, 247, 240, 0.72);
-  border-bottom: 1px solid rgba(31, 29, 26, 0.08);
+  background: rgba(248, 251, 253, 0.76);
+  border-bottom: 1px solid rgba(22, 32, 42, 0.08);
 }
 
 .topnav {
@@ -88,8 +95,8 @@ textarea {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(circle at top right, rgba(15, 118, 110, 0.18), transparent 28%),
-    radial-gradient(circle at top left, rgba(180, 83, 9, 0.12), transparent 24%),
+    radial-gradient(circle at top right, rgba(31, 111, 178, 0.18), transparent 28%),
+    radial-gradient(circle at top left, rgba(31, 138, 122, 0.1), transparent 24%),
     var(--surface);
 }
 
@@ -167,7 +174,7 @@ button {
 .secondary {
   background: transparent;
   color: var(--accent-strong);
-  border: 1px solid rgba(17, 94, 89, 0.25);
+  border: 1px solid rgba(31, 111, 178, 0.25);
 }
 
 .statusList,
@@ -203,12 +210,12 @@ button {
 }
 
 .milestone-complete {
-  background: rgba(15, 118, 110, 0.1);
+  background: rgba(31, 138, 122, 0.1);
 }
 
 .milestone-current {
-  background: rgba(17, 94, 89, 0.14);
-  border-color: rgba(17, 94, 89, 0.22);
+  background: rgba(31, 111, 178, 0.14);
+  border-color: rgba(31, 111, 178, 0.22);
 }
 
 .milestone-upcoming {
@@ -229,16 +236,16 @@ button {
 
 .criticalQueueCard {
   background:
-    linear-gradient(160deg, rgba(180, 83, 9, 0.12), rgba(255, 249, 240, 0.94)),
+    linear-gradient(160deg, rgba(180, 121, 31, 0.14), rgba(250, 253, 255, 0.94)),
     var(--surface);
-  border-color: rgba(180, 83, 9, 0.22);
+  border-color: rgba(180, 121, 31, 0.24);
 }
 
 .overdueQueueCard {
   background:
-    linear-gradient(160deg, rgba(154, 52, 18, 0.1), rgba(255, 249, 240, 0.94)),
+    linear-gradient(160deg, rgba(180, 83, 9, 0.1), rgba(250, 253, 255, 0.94)),
     var(--surface);
-  border-color: rgba(154, 52, 18, 0.22);
+  border-color: rgba(180, 83, 9, 0.22);
 }
 
 .queueForm {
@@ -302,7 +309,7 @@ button {
 .filterChip {
   border-radius: 999px;
   padding: 0.6rem 0.95rem;
-  border: 1px solid rgba(17, 94, 89, 0.2);
+  border: 1px solid rgba(31, 111, 178, 0.2);
   color: var(--accent-strong);
   background: rgba(255, 255, 255, 0.55);
 }
@@ -317,16 +324,16 @@ button {
   align-items: center;
   border-radius: 999px;
   padding: 0.4rem 0.8rem;
-  border: 1px solid rgba(17, 94, 89, 0.18);
+  border: 1px solid rgba(31, 111, 178, 0.18);
   background: rgba(255, 255, 255, 0.72);
   color: var(--accent-strong);
   font-size: 0.92rem;
 }
 
 .alertBadgeActive {
-  background: rgba(15, 118, 110, 0.12);
-  border-color: rgba(15, 118, 110, 0.32);
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.08);
+  background: rgba(31, 111, 178, 0.12);
+  border-color: rgba(31, 111, 178, 0.3);
+  box-shadow: 0 0 0 2px rgba(31, 111, 178, 0.08);
 }
 
 .statusBadge {
@@ -334,7 +341,7 @@ button {
   width: fit-content;
   padding: 0.45rem 0.8rem;
   border-radius: 999px;
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(31, 111, 178, 0.12);
   color: var(--accent-strong);
 }
 
@@ -358,23 +365,23 @@ button {
 
 .priority-critical,
 .aging-overdue {
-  background: rgba(154, 52, 18, 0.12);
-  color: #9a3412;
-  border-color: rgba(154, 52, 18, 0.2);
+  background: rgba(180, 83, 9, 0.12);
+  color: var(--danger-strong);
+  border-color: rgba(180, 83, 9, 0.2);
 }
 
 .priority-high,
 .aging-due_soon {
-  background: rgba(180, 83, 9, 0.12);
-  color: #b45309;
-  border-color: rgba(180, 83, 9, 0.2);
+  background: rgba(180, 121, 31, 0.12);
+  color: var(--alert-strong);
+  border-color: rgba(180, 121, 31, 0.2);
 }
 
 .priority-medium,
 .aging-on_track {
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(31, 111, 178, 0.12);
   color: var(--accent-strong);
-  border-color: rgba(15, 118, 110, 0.18);
+  border-color: rgba(31, 111, 178, 0.18);
 }
 
 .priority-low {
@@ -384,23 +391,15 @@ button {
 }
 
 .execution-active {
-  background: rgba(15, 118, 110, 0.08);
-  color: var(--accent-strong);
-  border-color: rgba(15, 118, 110, 0.16);
+  background: rgba(31, 138, 122, 0.1);
+  color: var(--calm-strong);
+  border-color: rgba(31, 138, 122, 0.16);
 }
 
 .execution-watch {
-  background: rgba(180, 83, 9, 0.1);
-  color: #b45309;
-  border-color: rgba(180, 83, 9, 0.18);
-}
-
-.handoffHeader {
-  display: flex;
-  gap: 1rem;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
+  background: rgba(180, 121, 31, 0.1);
+  color: var(--alert-strong);
+  border-color: rgba(180, 121, 31, 0.18);
 }
 
 .handoffPanel {
@@ -408,8 +407,8 @@ button {
   gap: 0.65rem;
   padding: 1rem;
   border-radius: 18px;
-  background: rgba(15, 118, 110, 0.08);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(31, 111, 178, 0.08);
+  border: 1px solid rgba(31, 111, 178, 0.18);
 }
 
 .worklistPanel {
@@ -418,36 +417,36 @@ button {
   padding: 1rem;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(31, 29, 26, 0.08);
+  border: 1px solid rgba(22, 32, 42, 0.08);
 }
 
 .handoffItem {
   background:
-    linear-gradient(135deg, rgba(15, 118, 110, 0.1), rgba(255, 255, 255, 0.82)),
+    linear-gradient(135deg, rgba(31, 111, 178, 0.1), rgba(255, 255, 255, 0.82)),
     var(--card);
 }
 
 .handoffAlertItem {
   background:
-    linear-gradient(150deg, rgba(17, 94, 89, 0.12), rgba(255, 255, 255, 0.9)),
+    linear-gradient(150deg, rgba(31, 138, 122, 0.12), rgba(255, 255, 255, 0.9)),
     var(--card);
 }
 
 .unreadAlertItem {
-  border-color: rgba(17, 94, 89, 0.22);
+  border-color: rgba(31, 111, 178, 0.24);
   box-shadow:
-    0 0 0 2px rgba(15, 118, 110, 0.08),
-    0 18px 40px rgba(17, 94, 89, 0.08);
+    0 0 0 2px rgba(31, 111, 178, 0.08),
+    0 18px 40px rgba(31, 111, 178, 0.08);
 }
 
 .actionRequiredItem {
   background:
-    linear-gradient(155deg, rgba(180, 83, 9, 0.14), rgba(255, 249, 240, 0.96)),
+    linear-gradient(155deg, rgba(180, 121, 31, 0.16), rgba(250, 253, 255, 0.96)),
     var(--card);
-  border-color: rgba(180, 83, 9, 0.28);
+  border-color: rgba(180, 121, 31, 0.28);
   box-shadow:
-    0 0 0 3px rgba(180, 83, 9, 0.1),
-    0 22px 44px rgba(154, 52, 18, 0.1);
+    0 0 0 3px rgba(180, 121, 31, 0.1),
+    0 22px 44px rgba(180, 121, 31, 0.12);
 }
 
 .chapterSummaryLine {
@@ -455,12 +454,12 @@ button {
   padding: 0.8rem 0.9rem;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(31, 29, 26, 0.08);
+  border: 1px solid rgba(22, 32, 42, 0.08);
 }
 
 .actionSummaryLine {
-  background: rgba(180, 83, 9, 0.08);
-  border-color: rgba(180, 83, 9, 0.14);
+  background: rgba(180, 121, 31, 0.08);
+  border-color: rgba(180, 121, 31, 0.14);
 }
 
 .actionCardLinkRow {
@@ -477,17 +476,17 @@ button {
 
 .handoffMetricCard {
   background:
-    linear-gradient(160deg, rgba(15, 118, 110, 0.12), rgba(255, 249, 240, 0.92)),
+    linear-gradient(160deg, rgba(31, 111, 178, 0.12), rgba(250, 253, 255, 0.92)),
     var(--surface);
-  border-color: rgba(17, 94, 89, 0.18);
+  border-color: rgba(31, 111, 178, 0.18);
 }
 
 .handoffSummaryBar {
   margin-bottom: 1rem;
   padding: 1rem 1.1rem;
   border-radius: 16px;
-  background: rgba(15, 118, 110, 0.08);
-  border: 1px solid rgba(15, 118, 110, 0.16);
+  background: rgba(31, 111, 178, 0.08);
+  border: 1px solid rgba(31, 111, 178, 0.16);
 }
 
 .alertActions {
@@ -501,9 +500,9 @@ button {
 }
 
 .spotlightCard {
-  border-color: rgba(17, 94, 89, 0.28);
+  border-color: rgba(31, 111, 178, 0.28);
   box-shadow:
-    0 0 0 3px rgba(15, 118, 110, 0.08),
+    0 0 0 3px rgba(31, 111, 178, 0.08),
     var(--shadow);
 }
 
@@ -525,18 +524,18 @@ button {
   margin-top: 1rem;
   padding: 0.9rem 1rem;
   border-radius: 16px;
-  background: rgba(15, 118, 110, 0.12);
-  border: 1px solid rgba(15, 118, 110, 0.18);
-  color: var(--accent-strong);
+  background: rgba(31, 138, 122, 0.12);
+  border: 1px solid rgba(31, 138, 122, 0.18);
+  color: var(--calm-strong);
 }
 
 .errorCopy {
   margin-top: 1rem;
   padding: 0.9rem 1rem;
   border-radius: 16px;
-  background: rgba(180, 83, 9, 0.12);
-  border: 1px solid rgba(180, 83, 9, 0.18);
-  color: #9a3412;
+  background: rgba(180, 121, 31, 0.14);
+  border: 1px solid rgba(180, 121, 31, 0.18);
+  color: var(--alert-strong);
 }
 
 .notesBlock {
@@ -544,6 +543,34 @@ button {
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.62);
   border: 1px solid var(--border);
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.form label {
+  display: grid;
+  gap: 0.45rem;
+  color: var(--muted);
+}
+
+.form input,
+.form textarea {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid rgba(22, 32, 42, 0.12);
+  padding: 0.9rem 1rem;
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.handoffHeader {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
 }
 
 .statusGrid {
@@ -607,26 +634,6 @@ button {
   font-size: 1.15rem;
   font-weight: 700;
   color: var(--accent-strong);
-}
-
-.form {
-  display: grid;
-  gap: 1rem;
-}
-
-.form label {
-  display: grid;
-  gap: 0.45rem;
-  color: var(--muted);
-}
-
-.form input,
-.form textarea {
-  width: 100%;
-  border-radius: 14px;
-  border: 1px solid rgba(31, 29, 26, 0.12);
-  padding: 0.9rem 1rem;
-  background: rgba(255, 255, 255, 0.9);
 }
 
 @media (max-width: 720px) {
