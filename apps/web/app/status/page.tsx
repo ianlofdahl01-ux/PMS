@@ -353,15 +353,19 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
     : null;
 
   return (
-    <main className="shell">
-      <section className="panel">
+    <main className="shell statusShell">
+      <section className="panel statusPanel">
         <p className="eyebrow">Status Tracking</p>
         <h1>{patientName}&apos;s prescription status</h1>
+        <p className="lede statusLede">
+          Follow the latest progress, understand what needs attention, and keep your prescription moving with clear next
+          steps.
+        </p>
         {successMessage ? <p className="successCopy">{successMessage}</p> : null}
         {errorMessage ? <p className="errorCopy">{errorMessage}</p> : null}
         {prescription ? (
-          <div className="timeline">
-            <article className="timelineItem">
+          <div className="timeline statusGrid">
+            <article className="timelineItem statusHeroCard">
               <h2>Last update summary</h2>
               <p>{delayCopy?.body ?? shipmentCopy?.body}</p>
               <p>{delayCopy?.detail ?? shipmentCopy?.detail}</p>
@@ -369,7 +373,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
             </article>
             {priorityTimelineFocus ? (
               <article
-                className={`timelineItem unreadAlertItem${priorityTimelineFocus.requiresPatientAction ? " actionRequiredItem" : " spotlightCard"}`}
+                className={`timelineItem statusSpotlightCard unreadAlertItem${priorityTimelineFocus.requiresPatientAction ? " actionRequiredItem" : " spotlightCard"}`}
               >
                 <h2>{priorityTimelineFocus.requiresPatientAction ? "You may need to act" : "Needs attention now"}</h2>
                 <p className="eyebrow">
@@ -399,7 +403,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
               </article>
             ) : null}
             {currentPatientAction ? (
-              <article className="timelineItem unreadAlertItem actionRequiredItem">
+              <article className="timelineItem statusSpotlightCard unreadAlertItem actionRequiredItem">
                 <h2>{currentPatientAction.title}</h2>
                 <p className="eyebrow">{currentPatientAction.eyebrow}</p>
                 <p>{currentPatientAction.summary}</p>
@@ -444,7 +448,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
               </article>
             ) : null}
             {delayCopy ? (
-              <article className="timelineItem unreadAlertItem">
+              <article className="timelineItem statusSpotlightCard unreadAlertItem">
                 <h2>{delayCopy.title}</h2>
                 <p>{delayCopy.body}</p>
                 <p>{delayCopy.detail}</p>
@@ -453,7 +457,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
             {prescription.workflowStateReason === "inventory_shortage" ||
             prescription.inventoryIssueSubtype ||
             prescription.inventoryResolution ? (
-              <article className="timelineItem">
+              <article className="timelineItem statusSupportCard">
                 <h2>Inventory review</h2>
                 <p>
                   {getPatientInventoryDelayDetail({
@@ -468,7 +472,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
             {prescription.workflowStateReason === "fulfillment_delay" ||
             prescription.schedulingFulfillmentIssueSubtype ||
             prescription.schedulingFulfillmentResolution ? (
-              <article className="timelineItem">
+              <article className="timelineItem statusSupportCard">
                 <h2>Delivery planning</h2>
                 <p>
                   {getPatientSchedulingDelayDetail({
@@ -485,7 +489,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
             {prescription.workflowStateReason === "shipment_exception" ||
             prescription.shipmentIssueSubtype ||
             prescription.shipmentResolution ? (
-              <article className="timelineItem">
+              <article className="timelineItem statusSupportCard">
                 <h2>{shipmentRecoveryCopy?.title ?? "Shipment issue"}</h2>
                 <p>{shipmentRecoveryCopy?.body ?? getPatientShipmentDelayDetail({
                   reason: prescription.workflowStateReason,
@@ -501,21 +505,21 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
               </article>
             ) : null}
             {patientOutreachCopy ? (
-              <article className="timelineItem">
+              <article className="timelineItem statusSupportCard">
                 <h2>{patientOutreachCopy.title}</h2>
                 <p>{patientOutreachCopy.body}</p>
                 <p>{patientOutreachCopy.detail}</p>
               </article>
             ) : null}
             {refillCopy ? (
-              <article className={`timelineItem${prescription.refillRequestStatus === "requested" ? " unreadAlertItem" : ""}`}>
+              <article className={`timelineItem statusSupportCard${prescription.refillRequestStatus === "requested" ? " unreadAlertItem" : ""}`}>
                 <h2>{refillCopy.title}</h2>
                 <p>{refillCopy.body}</p>
                 <p>{refillCopy.detail}</p>
               </article>
             ) : null}
             {patient ? (
-              <article className="timelineItem">
+              <article className="timelineItem statusSupportCard">
                 <h2>Notification preferences</h2>
                 <p>
                   Email updates: {patient.notificationPreferences.emailEnabled ? "On" : "Off"} | Text updates:{" "}
@@ -549,7 +553,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
             {prescription.workflowStateReason === "insurance_issue" ||
             prescription.insuranceIssueSubtype ||
             prescription.insuranceResolution ? (
-              <article className="timelineItem">
+              <article className="timelineItem statusSupportCard">
                 <h2>Coverage update</h2>
                 <p>
                   {getPatientInsuranceDelayDetail({
@@ -564,7 +568,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
             {prescription.workflowStateReason === "provider_question" ||
             prescription.prescriberIssueSubtype ||
             prescription.prescriberResolution ? (
-              <article className="timelineItem">
+              <article className="timelineItem statusSupportCard">
                 <h2>Prescriber update</h2>
                 <p>
                   {getPatientPrescriberDelayDetail({
@@ -576,16 +580,16 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                 {prescription.prescriberResolvedAt ? <p>Last prescriber update: {formatDateTime(prescription.prescriberResolvedAt)}</p> : null}
               </article>
             ) : null}
-            <article className="timelineItem">
+            <article className="timelineItem statusDetailCard">
               <h2>Prescription ID</h2>
               <p>{prescription.id}</p>
             </article>
-            <article className="timelineItem">
+            <article className="timelineItem statusDetailCard">
               <h2>Medication</h2>
               <p>{prescription.medicationName}</p>
             </article>
             {(prescription.shipmentCarrier || prescription.trackingNumber || prescription.estimatedDeliveryDate) ? (
-              <article className="timelineItem">
+              <article className="timelineItem statusDetailCard">
                 <h2>Shipment details</h2>
                 {prescription.shipmentCarrier ? <p>Carrier: {prescription.shipmentCarrier}</p> : null}
                 {prescription.trackingNumber ? (
@@ -618,7 +622,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                 ) : null}
               </article>
             ) : null}
-            <article className="timelineItem">
+            <article className="timelineItem statusDetailCard">
               <h2>Current status</h2>
               <p>{getPatientStatusLabel(prescription.status)}</p>
               <p>{patientStatusCopy[prescription.status]}</p>
@@ -631,7 +635,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                 </p>
               ) : null}
             </article>
-            <article className="timelineItem">
+            <article className="timelineItem statusWideCard">
               <h2>{shipmentCopy?.title ?? "Milestones"}</h2>
               <div className="milestoneList">
                 {milestoneOrder.map((status) => {
@@ -656,7 +660,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                 })}
               </div>
             </article>
-            <article className="timelineItem">
+            <article className="timelineItem statusWideCard">
               <h2>Key updates</h2>
               <p>
                 Most recent first, grouped into the main chapters below
@@ -700,10 +704,10 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                   </span>
                 ))}
               </p>
-              <div className="timeline">
+              <div className="timeline statusHighlightsGrid">
                 {timelineHighlights.map((highlight) => (
                   <article
-                    className={`timelineItem${highlight.highlighted ? " unreadAlertItem" : ""}`}
+                    className={`timelineItem statusHighlightCard${highlight.highlighted ? " unreadAlertItem" : ""}`}
                     key={highlight.id}
                   >
                     <p className="eyebrow">
@@ -716,7 +720,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                 ))}
               </div>
             </article>
-            <article className="timelineItem">
+            <article className="timelineItem statusWideCard">
               <h2>Prescription timeline</h2>
               <p>
                 Each chapter is shown most recent first so active refill and delivery work are easier to scan.
@@ -725,7 +729,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
               <div className="timeline">
                 {visibleTimelineChapters.map((chapter) => (
                   <article
-                    className={`timelineItem${chapter.highlighted ? " unreadAlertItem" : ""}`}
+                    className={`timelineItem statusChapterCard${chapter.highlighted ? " unreadAlertItem" : ""}`}
                     key={chapter.id}
                   >
                     <h2>{chapter.title}</h2>

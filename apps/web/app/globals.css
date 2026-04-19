@@ -80,6 +80,39 @@ textarea {
   padding: 2rem;
 }
 
+.statusShell {
+  width: min(1280px, calc(100% - 2rem));
+}
+
+.statusPanel {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at top right, rgba(15, 118, 110, 0.18), transparent 28%),
+    radial-gradient(circle at top left, rgba(180, 83, 9, 0.12), transparent 24%),
+    var(--surface);
+}
+
+.statusPanel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.45), transparent 35%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 30%);
+  pointer-events: none;
+}
+
+.statusPanel > * {
+  position: relative;
+  z-index: 1;
+}
+
+.statusLede {
+  max-width: 56ch;
+  font-size: 1.03rem;
+}
+
 .eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.14em;
@@ -513,6 +546,69 @@ button {
   border: 1px solid var(--border);
 }
 
+.statusGrid {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.statusHeroCard {
+  grid-column: span 7;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(255, 248, 239, 0.88)),
+    var(--card);
+  min-height: 100%;
+}
+
+.statusSpotlightCard {
+  grid-column: span 5;
+}
+
+.statusSupportCard {
+  grid-column: span 4;
+}
+
+.statusDetailCard {
+  grid-column: span 3;
+  background: rgba(255, 255, 255, 0.76);
+}
+
+.statusWideCard {
+  grid-column: 1 / -1;
+}
+
+.statusHighlightCard {
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.96), rgba(248, 243, 234, 0.88)),
+    var(--card);
+}
+
+.statusChapterCard {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(252, 247, 240, 0.86)),
+    var(--card);
+}
+
+.statusHighlightsGrid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.statusWideCard > h2,
+.statusHeroCard > h2,
+.statusSpotlightCard > h2 {
+  margin-bottom: 0.5rem;
+}
+
+.statusDetailCard > h2 {
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+}
+
+.statusDetailCard > p:first-of-type {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
 .form {
   display: grid;
   gap: 1rem;
@@ -546,5 +642,33 @@ button {
   h1 {
     max-width: none;
     line-height: 1;
+  }
+}
+
+@media (max-width: 980px) {
+  .statusGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .statusHeroCard,
+  .statusSpotlightCard,
+  .statusSupportCard,
+  .statusDetailCard,
+  .statusWideCard {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 720px) {
+  .statusGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .statusHeroCard,
+  .statusSpotlightCard,
+  .statusSupportCard,
+  .statusDetailCard,
+  .statusWideCard {
+    grid-column: auto;
   }
 }
