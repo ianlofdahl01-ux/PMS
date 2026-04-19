@@ -764,10 +764,10 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                           <p>{formatDateTime(entry.occurredAt)}</p>
                           <p>{entry.description}</p>
                           <p>{buildTimelineMeta(entry)}</p>
-                          {entry.kind === "patient_response" ? <p>Message: {entry.message}</p> : null}
-                          {entry.kind === "refill_requested" ? <p>Request note: {entry.note}</p> : null}
+                          {entry.kind === "patient_response" ? <p>Your message: {entry.message}</p> : null}
+                          {entry.kind === "refill_requested" ? <p>Your refill note: {entry.note}</p> : null}
                           {"note" in entry && entry.note && entry.kind !== "refill_requested" ? (
-                            <p>Workflow note: {entry.note}</p>
+                            <p>Pharmacy note: {entry.note}</p>
                           ) : null}
                         </article>
                       ))}
@@ -808,7 +808,7 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
               </article>
             ) : null}
             <article className="timelineItem">
-              <h2>Pharmacist notes</h2>
+              <h2>Prescription notes</h2>
               <p>{prescription.notes}</p>
             </article>
             {recentLookups.length > 0 ? (
