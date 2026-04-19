@@ -4,6 +4,7 @@ import { createSessionToken, verifySessionToken } from "../../../packages/config
 import { ensurePostgresSchema, isPostgresEnabled } from "../../../packages/config/src/postgres";
 import type {
   CreateIntakeSubmissionInput,
+  CreatePrescriberIntakeSubmissionInput,
   CreateUserInput,
   DomainEvent,
   InvitationAcceptanceInput,
@@ -51,6 +52,7 @@ import {
 } from "../../user-service/src/service";
 import {
   createIntakeSubmission,
+  createPrescriberIntakeSubmission,
   acknowledgePrescriptionHandoff,
   assignPrescriptionOwner,
   getAuditTrail,
@@ -97,6 +99,7 @@ import {
   parsePrescriptionStatus,
   validateCarrierOutreachAttempt,
   validateIntakeInput,
+  validatePrescriberIntakeInput,
   validatePayerOutreachAttempt,
   validatePrescriberOutreachAttempt,
   validatePrescriberResolution,
@@ -459,6 +462,20 @@ const server = createServer(async (request, response) => {
       }
 
       const result = await createIntakeSubmission(validation.data);
+      sendJson(response, 201, result);
+      return;
+    }
+
+    if (request.method === "POST" && request.url === "/intake/provider") {
+      const body = await readBody<CreatePrescriberIntakeSubmissionInput>(request);
+      const validation = validatePrescriberIntakeInput(body);
+
+      if (!validation.success) {
+        sendJson(response, 400, { errors: validation.errors });
+        return;
+      }
+
+      const result = await createPrescriberIntakeSubmission(validation.data);
       sendJson(response, 201, result);
       return;
     }

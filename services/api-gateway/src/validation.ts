@@ -1,5 +1,6 @@
 import type {
   CreateIntakeSubmissionInput,
+  CreatePrescriberIntakeSubmissionInput,
   OperationalExceptionFamily,
   InsuranceIssueSubtype,
   InsuranceResolution,
@@ -158,6 +159,17 @@ const validOutreachResolutions: OutreachResolution[] = [
   "closed_alternate_channel",
   "unable_to_reach"
 ];
+const validPrescriptionOriginatorRoles = ["patient", "prescriber", "pharmacy"] as const;
+const validPrescriptionSourceChannels = [
+  "patient_portal",
+  "provider_portal",
+  "ehr",
+  "fax",
+  "phone",
+  "api",
+  "paper",
+  "other"
+] as const;
 const validOperationalAlertHealthSignals = ["watch", "worsening"] as const;
 const operationalExceptionFamilies: OperationalExceptionFamily[] = [
   "insurance",
@@ -520,12 +532,14 @@ export function validateIntakeInput(value: unknown): ValidationResult<CreateInta
   const insuranceMemberId = readString(value, "insuranceMemberId");
   const insuranceGroupNumber = readString(value, "insuranceGroupNumber");
   const notificationPreferencesRecord = readNestedRecord(value, "notificationPreferences");
+  const sourceMetadataRecord = readNestedRecord(value, "sourceMetadata");
   const medicationName = readString(value, "medicationName");
   const prescriptionNotes = readString(value, "prescriptionNotes");
   const quantityValue = value.quantity;
   const quantity = typeof quantityValue === "number" ? quantityValue : Number(quantityValue);
 
   const errors: string[] = [];
+  const sourceMetadata = validateSourceMetadata(sourceMetadataRecord, errors);
 
   if (!firstName) errors.push("First name is required.");
   if (!lastName) errors.push("Last name is required.");
@@ -557,10 +571,154 @@ export function validateIntakeInput(value: unknown): ValidationResult<CreateInta
         emailEnabled: readBoolean(notificationPreferencesRecord ?? {}, "emailEnabled") ?? true,
         smsEnabled: readBoolean(notificationPreferencesRecord ?? {}, "smsEnabled") ?? true
       },
+      sourceMetadata,
       medicationName,
       quantity,
       prescriptionNotes
     }
+  };
+}
+
+function validateSourceMetadata(
+  value: Record<string, unknown> | undefined,
+  errors: string[]
+): CreateIntakeSubmissionInput["sourceMetadata"] {
+  if (!value) {
+    return undefined;
+  }
+
+  const originatorRole = readString(value, "originatorRole");
+  const sourceChannel = readString(value, "sourceChannel");
+  const receivedAt = readString(value, "receivedAt");
+  const sourceLabel = readString(value, "sourceLabel");
+  const externalReferenceId = readString(value, "externalReferenceId");
+  const receivedBy = readString(value, "receivedBy");
+  const prescriberRecord = readNestedRecord(value, "prescriber");
+
+  if (
+    originatorRole &&
+    !validPrescriptionOriginatorRoles.includes(originatorRole as (typeof validPrescriptionOriginatorRoles)[number])
+  ) {
+    errors.push(`sourceMetadata.originatorRole must be one of: ${validPrescriptionOriginatorRoles.join(", ")}.`);
+  }
+
+  if (
+    sourceChannel &&
+    !validPrescriptionSourceChannels.includes(sourceChannel as (typeof validPrescriptionSourceChannels)[number])
+  ) {
+    errors.push(`sourceMetadata.sourceChannel must be one of: ${validPrescriptionSourceChannels.join(", ")}.`);
+  }
+
+  if (receivedAt && Number.isNaN(Date.parse(receivedAt))) {
+    errors.push("sourceMetadata.receivedAt must be a valid ISO date-time.");
+  }
+
+  const prescriberName = readString(prescriberRecord ?? {}, "prescriberName");
+  const practiceName = readString(prescriberRecord ?? {}, "practiceName");
+  const npi = readString(prescriberRecord ?? {}, "npi");
+  const email = readString(prescriberRecord ?? {}, "email").toLowerCase();
+  const phone = readString(prescriberRecord ?? {}, "phone");
+  const fax = readString(prescriberRecord ?? {}, "fax");
+  const ehrMailbox = readString(prescriberRecord ?? {}, "ehrMailbox");
+
+  if (!originatorRole) {
+    errors.push("sourceMetadata.originatorRole is required when source metadata is provided.");
+  }
+
+  if (!sourceChannel) {
+    errors.push("sourceMetadata.sourceChannel is required when source metadata is provided.");
+  }
+
+  if (prescriberRecord && !prescriberName) {
+    errors.push("sourceMetadata.prescriber.prescriberName is required when prescriber metadata is provided.");
+  }
+
+  if (email && !email.includes("@")) {
+    errors.push("sourceMetadata.prescriber.email must be a valid email address.");
+  }
+
+  if (!originatorRole || !sourceChannel) {
+    return undefined;
+  }
+
+  return {
+    originatorRole: originatorRole as "patient" | "prescriber" | "pharmacy",
+    sourceChannel: sourceChannel as "patient_portal" | "provider_portal" | "ehr" | "fax" | "phone" | "api" | "paper" | "other",
+    ...(receivedAt ? { receivedAt } : {}),
+    ...(sourceLabel ? { sourceLabel } : {}),
+    ...(externalReferenceId ? { externalReferenceId } : {}),
+    ...(receivedBy ? { receivedBy } : {}),
+    ...(prescriberRecord
+      ? {
+          prescriber: {
+            prescriberName,
+            ...(practiceName ? { practiceName } : {}),
+            ...(npi ? { npi } : {}),
+            ...(email ? { email } : {}),
+            ...(phone ? { phone } : {}),
+            ...(fax ? { fax } : {}),
+            ...(ehrMailbox ? { ehrMailbox } : {})
+          }
+        }
+      : {})
+  };
+}
+
+export function validatePrescriberIntakeInput(
+  value: unknown
+): ValidationResult<CreatePrescriberIntakeSubmissionInput> {
+  const base = validateIntakeInput(value);
+
+  if (!base.success) {
+    return base;
+  }
+
+  const sourceMetadata = base.data.sourceMetadata;
+  const errors: string[] = [];
+  const allowedPrescriberSourceChannels = ["provider_portal", "ehr", "fax", "phone", "api", "other"] as const;
+
+  if (!sourceMetadata) {
+    errors.push("sourceMetadata is required for provider intake.");
+  } else {
+    if (sourceMetadata.originatorRole !== "prescriber") {
+      errors.push("sourceMetadata.originatorRole must be prescriber for provider intake.");
+    }
+
+    if (
+      !sourceMetadata.sourceChannel ||
+      !allowedPrescriberSourceChannels.includes(
+        sourceMetadata.sourceChannel as (typeof allowedPrescriberSourceChannels)[number]
+      )
+    ) {
+      errors.push(
+        `sourceMetadata.sourceChannel must be one of: ${allowedPrescriberSourceChannels.join(", ")} for provider intake.`
+      );
+    }
+
+    if (!sourceMetadata.prescriber?.prescriberName) {
+      errors.push("sourceMetadata.prescriber.prescriberName is required for provider intake.");
+    }
+
+    const prescriberEmail = sourceMetadata.prescriber?.email || sourceMetadata.prescriber?.ehrMailbox;
+
+    if (!prescriberEmail || !prescriberEmail.includes("@")) {
+      errors.push("sourceMetadata.prescriber.email or sourceMetadata.prescriber.ehrMailbox must be a valid email for provider intake notifications.");
+    }
+  }
+
+  if (errors.length > 0) {
+    return { success: false, errors };
+  }
+
+  return {
+    success: true,
+    data: {
+      ...base.data,
+      sourceMetadata: {
+        ...sourceMetadata,
+        originatorRole: "prescriber"
+      }
+    } as CreatePrescriberIntakeSubmissionInput
   };
 }
 

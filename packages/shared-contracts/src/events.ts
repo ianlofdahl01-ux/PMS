@@ -16,6 +16,22 @@ export type PrescriptionCreatedEvent = {
   };
 };
 
+export type PrescriptionProviderReceivedEvent = {
+  type: "prescription.provider_received";
+  payload: {
+    prescriptionId: string;
+    patientId: string;
+    receivedAt: string;
+    sourceChannel: "provider_portal" | "ehr" | "fax" | "phone" | "api" | "other";
+    sourceLabel?: string;
+    externalReferenceId?: string;
+    prescriberName?: string;
+    practiceName?: string;
+    npi?: string;
+    prescriberEmail?: string;
+  };
+};
+
 export type PrescriptionStatusChangedEvent = {
   type: "prescription.status_changed";
   payload: {
@@ -56,6 +72,7 @@ export type AuditLogEntry = {
     | "prescription.patient_response_escalated"
     | "prescription.claimed"
     | "prescription.reassigned"
+    | "prescription.provider_received"
     | "prescription.released"
     | "prescription.handoff_acknowledged"
     | "prescription.shipment_progress_updated"
@@ -80,6 +97,25 @@ export type DomainEvent =
         prescriptionId: string;
         patientId: string;
         createdAt: string;
+      };
+      createdAt: string;
+    }
+  | {
+      id: string;
+      eventType: "prescription.provider_received";
+      aggregateType: "prescription";
+      aggregateId: string;
+      payload: {
+        prescriptionId: string;
+        patientId: string;
+        receivedAt: string;
+        sourceChannel: "provider_portal" | "ehr" | "fax" | "phone" | "api" | "other";
+        sourceLabel?: string;
+        externalReferenceId?: string;
+        prescriberName?: string;
+        practiceName?: string;
+        npi?: string;
+        prescriberEmail?: string;
       };
       createdAt: string;
     }

@@ -82,6 +82,7 @@ type DashboardQuery = {
   historyTarget?: string;
   notesOnly: boolean;
 };
+type PrescriptionSourceMetadata = NonNullable<PharmacistQueueItem["prescription"]["sourceMetadata"]>;
 
 const outreachChannelOptions = ["phone", "sms", "email", "portal", "other"] as const;
 const outreachResolutionOptions: Array<{ value: OutreachResolution; label: string }> = [
@@ -416,6 +417,115 @@ function formatWorkflowStateLabel(workflowState: PrescriptionWorkflowState) {
 
 function formatWorkflowReasonLabel(reason?: PrescriptionWorkflowReason) {
   return reason ? reason.replaceAll("_", " ") : "none";
+}
+
+function formatSourceChannelLabel(channel?: PrescriptionSourceMetadata["sourceChannel"]) {
+  return channel ? channel.replaceAll("_", " ") : "unknown";
+}
+
+function buildPrescriptionSourceSummary(item: PharmacistQueueItem) {
+  const sourceMetadata = item.prescription.sourceMetadata;
+
+  if (!sourceMetadata) {
+    return "Source metadata not captured";
+  }
+
+  const segments = [
+    `Origin ${sourceMetadata.originatorRole}`,
+    `channel ${formatSourceChannelLabel(sourceMetadata.sourceChannel)}`
+  ];
+
+  if (sourceMetadata.sourceLabel) {
+    segments.push(sourceMetadata.sourceLabel);
+  }
+
+  if (sourceMetadata.externalReferenceId) {
+    segments.push(`ref ${sourceMetadata.externalReferenceId}`);
+  }
+
+  return segments.join(" | ");
+}
+
+function buildProviderContactSummary(item: PharmacistQueueItem) {
+  const prescriber = item.prescription.sourceMetadata?.prescriber;
+
+  if (!prescriber) {
+    return null;
+  }
+
+  const segments = [prescriber.prescriberName];
+
+  if (prescriber.practiceName) {
+    segments.push(prescriber.practiceName);
+  }
+
+  if (prescriber.email) {
+    segments.push(prescriber.email);
+  } else if (prescriber.ehrMailbox) {
+    segments.push(prescriber.ehrMailbox);
+  }
+
+  if (prescriber.phone) {
+    segments.push(`phone ${prescriber.phone}`);
+  }
+
+  if (prescriber.fax) {
+    segments.push(`fax ${prescriber.fax}`);
+  }
+
+  if (prescriber.npi) {
+    segments.push(`NPI ${prescriber.npi}`);
+  }
+
+  return segments.join(" | ");
+}
+
+function buildProviderCoordinationStatus(item: PharmacistQueueItem) {
+  if (item.prescriberResolution?.resolution ?? item.prescription.prescriberResolution) {
+    return formatPrescriberResolutionLabel(
+      item.prescriberResolution?.resolution ?? item.prescription.prescriberResolution
+    );
+  }
+
+  if (item.prescription.workflowStateReason === "provider_question") {
+    return "waiting for prescriber follow-up";
+  }
+
+  if (item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype) {
+    return `tracking ${formatPrescriberSubtypeLabel(
+      item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype
+    )}`;
+  }
+
+  if (item.prescription.sourceMetadata?.originatorRole === "prescriber") {
+    return "provider-originated intake";
+  }
+
+  return null;
+}
+
+function buildProviderCoordinationNote(item: PharmacistQueueItem) {
+  const resolutionNote = item.prescriberResolution?.note ?? item.prescription.prescriberResolutionNote;
+
+  if (resolutionNote) {
+    return resolutionNote;
+  }
+
+  if (item.prescription.workflowStateReason === "provider_question" && item.prescription.workflowStateNote) {
+    return item.prescription.workflowStateNote;
+  }
+
+  return null;
+}
+
+function buildLatestPrescriberOutreachSummary(item: PharmacistQueueItem) {
+  const latestAttempt = item.recentPrescriberOutreachAttempts?.[0];
+
+  if (!latestAttempt) {
+    return null;
+  }
+
+  return `${formatDateTime(latestAttempt.attemptedAt)} | ${latestAttempt.channel} | ${latestAttempt.attemptedBy}`;
 }
 
 function formatOutreachResolutionLabel(resolution?: OutreachResolution) {
@@ -1660,6 +1770,22 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                 Notifications: email {item.patient.notificationPreferences.emailEnabled ? "on" : "off"} | sms{" "}
                 {item.patient.notificationPreferences.smsEnabled ? "on" : "off"}
               </p>
+              <div className="handoffPanel">
+                <p className="eyebrow">Prescription source</p>
+                <p className="mutedCopy">{buildPrescriptionSourceSummary(item)}</p>
+                <p className="mutedCopy">
+                  Received{" "}
+                  {formatDateTime(
+                    item.prescription.sourceMetadata?.receivedAt ?? item.prescription.createdAt
+                  )}
+                  {item.prescription.sourceMetadata?.receivedBy
+                    ? ` | accepted by ${item.prescription.sourceMetadata.receivedBy}`
+                    : ""}
+                </p>
+                {buildProviderContactSummary(item) ? (
+                  <p className="mutedCopy">Provider contact: {buildProviderContactSummary(item)}</p>
+                ) : null}
+              </div>
               <div className="worklistPanel">
                 <p className="eyebrow">Operational priority</p>
                 <p className="mutedCopy">
@@ -1783,6 +1909,37 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                     <p className="mutedCopy">
                       {item.insuranceResolution?.note ?? item.prescription.insuranceResolutionNote}
                     </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {item.prescription.sourceMetadata?.prescriber ||
+              item.prescription.workflowStateReason === "provider_question" ||
+              item.prescriberIssueSubtype ||
+              item.prescription.prescriberIssueSubtype ||
+              item.prescriberResolution ||
+              item.prescription.prescriberResolution ||
+              (item.recentPrescriberOutreachAttempts?.length ?? 0) > 0 ? (
+                <div className="handoffPanel">
+                  <p className="eyebrow">Provider coordination</p>
+                  {buildProviderCoordinationStatus(item) ? (
+                    <p className="handoffNote">{buildProviderCoordinationStatus(item)}</p>
+                  ) : null}
+                  <p className="mutedCopy">
+                    Prescriber subtype:{" "}
+                    {formatPrescriberSubtypeLabel(
+                      item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype
+                    )}
+                  </p>
+                  {buildLatestPrescriberOutreachSummary(item) ? (
+                    <p className="mutedCopy">
+                      Latest outreach: {buildLatestPrescriberOutreachSummary(item)}
+                    </p>
+                  ) : null}
+                  {item.recentPrescriberOutreachAttempts?.[0]?.note ? (
+                    <p className="mutedCopy">{item.recentPrescriberOutreachAttempts[0].note}</p>
+                  ) : null}
+                  {buildProviderCoordinationNote(item) ? (
+                    <p className="mutedCopy">{buildProviderCoordinationNote(item)}</p>
                   ) : null}
                 </div>
               ) : null}

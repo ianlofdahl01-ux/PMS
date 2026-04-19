@@ -23,15 +23,43 @@ function buildPrescriptionId() {
   return `rx_${Date.now()}`;
 }
 
+function normalizeSourceMetadata(input: CreatePrescriptionInput["sourceMetadata"], createdAt: string) {
+  if (!input) {
+    return undefined;
+  }
+
+  return {
+    originatorRole: input.originatorRole,
+    sourceChannel: input.sourceChannel,
+    receivedAt: input.receivedAt || createdAt,
+    sourceLabel: input.sourceLabel?.trim() || undefined,
+    externalReferenceId: input.externalReferenceId?.trim() || undefined,
+    receivedBy: input.receivedBy?.trim() || undefined,
+    prescriber: input.prescriber
+      ? {
+          prescriberName: input.prescriber.prescriberName.trim(),
+          practiceName: input.prescriber.practiceName?.trim() || undefined,
+          npi: input.prescriber.npi?.trim() || undefined,
+          email: input.prescriber.email?.trim().toLowerCase() || undefined,
+          phone: input.prescriber.phone?.trim() || undefined,
+          fax: input.prescriber.fax?.trim() || undefined,
+          ehrMailbox: input.prescriber.ehrMailbox?.trim() || undefined
+        }
+      : undefined
+  };
+}
+
 export async function createPrescription(input: CreatePrescriptionInput): Promise<PrescriptionRecord> {
+  const createdAt = new Date().toISOString();
   const prescription: PrescriptionRecord = {
     id: buildPrescriptionId(),
     patientId: input.patientId,
     medicationName: input.medicationName.trim(),
     quantity: input.quantity,
     status: "received",
-    createdAt: new Date().toISOString(),
+    createdAt,
     notes: input.notes.trim(),
+    sourceMetadata: normalizeSourceMetadata(input.sourceMetadata, createdAt),
     workflowState: "pending",
     shipmentProgress: undefined,
     shipmentProgressUpdatedAt: undefined,

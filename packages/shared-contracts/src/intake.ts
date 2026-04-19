@@ -17,18 +17,30 @@ import type {
   SchedulingFulfillmentResolution,
   SchedulingOutreachChannel,
   SupplierOutreachChannel,
-  PrescriptionRecord
+  PrescriptionRecord,
+  PrescriptionSourceMetadata
 } from "./prescription";
+
+export type PrescriptionSourceMetadataInput = Omit<PrescriptionSourceMetadata, "receivedAt"> & {
+  receivedAt?: string;
+};
 
 export type CreateIntakeSubmissionInput = CreatePatientInput & {
   medicationName: string;
   quantity: number;
   prescriptionNotes: string;
+  sourceMetadata?: PrescriptionSourceMetadataInput;
 };
 
 export type IntakeSubmissionResult = {
   patient: PatientProfile;
   prescription: PrescriptionRecord;
+};
+
+export type CreatePrescriberIntakeSubmissionInput = Omit<CreateIntakeSubmissionInput, "sourceMetadata"> & {
+  sourceMetadata: PrescriptionSourceMetadataInput & {
+    originatorRole: "prescriber";
+  };
 };
 
 export type PrescriptionHandoffSummary = {

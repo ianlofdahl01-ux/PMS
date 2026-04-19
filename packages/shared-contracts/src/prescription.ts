@@ -125,6 +125,38 @@ export type OutreachResolution =
 
 export type RefillRequestStatus = "requested" | "reviewed";
 
+export type PrescriptionOriginatorRole = "patient" | "prescriber" | "pharmacy";
+
+export type PrescriptionSourceChannel =
+  | "patient_portal"
+  | "provider_portal"
+  | "ehr"
+  | "fax"
+  | "phone"
+  | "api"
+  | "paper"
+  | "other";
+
+export type PrescriberSourceContact = {
+  prescriberName: string;
+  practiceName?: string;
+  npi?: string;
+  email?: string;
+  phone?: string;
+  fax?: string;
+  ehrMailbox?: string;
+};
+
+export type PrescriptionSourceMetadata = {
+  originatorRole: PrescriptionOriginatorRole;
+  sourceChannel: PrescriptionSourceChannel;
+  receivedAt: string;
+  sourceLabel?: string;
+  externalReferenceId?: string;
+  receivedBy?: string;
+  prescriber?: PrescriberSourceContact;
+};
+
 export type PrescriptionRecord = {
   id: string;
   patientId: string;
@@ -133,6 +165,7 @@ export type PrescriptionRecord = {
   status: PrescriptionStatus;
   createdAt: string;
   notes: string;
+  sourceMetadata?: PrescriptionSourceMetadata;
   assignedPharmacistUsername?: string;
   shipmentCarrier?: string;
   trackingNumber?: string;
@@ -190,6 +223,7 @@ export type CreatePrescriptionInput = {
   medicationName: string;
   quantity: number;
   notes: string;
+  sourceMetadata?: PrescriptionSourceMetadata;
 };
 
 export type UpdatePrescriptionStatusInput = {

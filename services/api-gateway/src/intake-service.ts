@@ -1,5 +1,6 @@
 import type {
   CreateIntakeSubmissionInput,
+  CreatePrescriberIntakeSubmissionInput,
   InsuranceIssueSubtype,
   InsuranceResolution,
   InventoryIssueSubtype,
@@ -104,6 +105,13 @@ import { notifyActiveAdmins } from "../../notification-service/src/service";
 export async function createIntakeSubmission(
   input: CreateIntakeSubmissionInput
 ): Promise<IntakeSubmissionResult> {
+  const sourceMetadata = input.sourceMetadata
+    ? {
+        ...input.sourceMetadata,
+        receivedAt: input.sourceMetadata.receivedAt ?? new Date().toISOString()
+      }
+    : undefined;
+
   const patient = await createPatient({
     firstName: input.firstName,
     lastName: input.lastName,
@@ -120,7 +128,8 @@ export async function createIntakeSubmission(
     patientId: patient.id,
     medicationName: input.medicationName,
     quantity: input.quantity,
-    notes: input.prescriptionNotes
+    notes: input.prescriptionNotes,
+    sourceMetadata
   });
 
   await publishDomainEvent({
@@ -134,7 +143,43 @@ export async function createIntakeSubmission(
     }
   });
 
+  if (prescription.sourceMetadata?.originatorRole === "prescriber") {
+    await publishDomainEvent({
+      eventType: "prescription.provider_received",
+      aggregateType: "prescription",
+      aggregateId: prescription.id,
+      payload: {
+        prescriptionId: prescription.id,
+        patientId: patient.id,
+        receivedAt: prescription.sourceMetadata.receivedAt,
+        sourceChannel:
+          prescription.sourceMetadata.sourceChannel === "patient_portal" ||
+          prescription.sourceMetadata.sourceChannel === "paper"
+            ? "other"
+            : prescription.sourceMetadata.sourceChannel,
+        sourceLabel: prescription.sourceMetadata.sourceLabel,
+        externalReferenceId: prescription.sourceMetadata.externalReferenceId,
+        prescriberName: prescription.sourceMetadata.prescriber?.prescriberName,
+        practiceName: prescription.sourceMetadata.prescriber?.practiceName,
+        npi: prescription.sourceMetadata.prescriber?.npi,
+        prescriberEmail: prescription.sourceMetadata.prescriber?.email
+      }
+    });
+  }
+
   return { patient, prescription };
+}
+
+export async function createPrescriberIntakeSubmission(
+  input: CreatePrescriberIntakeSubmissionInput
+): Promise<IntakeSubmissionResult> {
+  return createIntakeSubmission({
+    ...input,
+    sourceMetadata: {
+      ...input.sourceMetadata,
+      originatorRole: "prescriber"
+    }
+  });
 }
 
 const stagePriorityWeightByStatus: Record<PrescriptionStatus, number> = {
