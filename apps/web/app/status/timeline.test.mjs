@@ -140,7 +140,7 @@ run("buildTimelineHighlights uses compact labels and badges", () => {
 
   assert.equal(shipmentRecovery?.badge, "Redelivery Scheduled");
   assert.equal(shipmentRecovery?.title, "Redelivery Scheduled");
-  assert.match(shipmentRecovery?.meta ?? "", /Shipment recovery update: Redelivery Scheduled\./);
+  assert.match(shipmentRecovery?.meta ?? "", /Latest recovery step: Redelivery Scheduled\./);
 });
 
 run("buildTimelineChapterSummary gives refill and shipment recovery a chapter story", () => {
@@ -294,10 +294,10 @@ run("buildTimelineChapterSummary uses shipment and payment labels for patient re
 
   assert.equal(buildTimelineBadge(shipmentEntry), "Delivery confirmation");
   assert.equal(buildTimelineShortTitle(shipmentEntry), "Delivery confirmation received");
-  assert.match(buildTimelineMeta(shipmentEntry), /Delivery confirmation delivered/i);
+  assert.match(buildTimelineMeta(shipmentEntry), /received your delivery confirmation/i);
   assert.equal(buildTimelineBadge(paymentEntry), "Payment update");
   assert.equal(buildTimelineShortTitle(paymentEntry), "Payment update received");
-  assert.match(buildTimelineMeta(paymentEntry), /Payment update delivered/i);
+  assert.match(buildTimelineMeta(paymentEntry), /received your payment update/i);
 });
 
 run("buildTimelineChapterSummary keeps patient action visible for reminder and escalation updates", () => {

@@ -319,25 +319,25 @@ export function buildTimelineMeta(entry) {
     case "shipment_progress":
       return `Shipment progress: ${getPatientShipmentProgressLabel(entry.shipmentProgress)}.`;
     case "carrier_outreach":
-      return `Carrier contact channel: ${getPatientCarrierOutreachChannelLabel(entry.channel)}.`;
+      return `The pharmacy team contacted the carrier by ${getPatientCarrierOutreachChannelLabel(entry.channel).toLowerCase()}.`;
     case "shipment_resolution":
-      return `Shipment recovery update: ${getPatientShipmentResolutionLabel(entry.resolution)}.`;
+      return `Latest recovery step: ${getPatientShipmentResolutionLabel(entry.resolution)}.`;
     case "refill_requested":
-      return `Requested quantity: ${entry.quantity}.`;
+      return `Requested refill quantity: ${entry.quantity}.`;
     case "refill_reviewed":
-      return `Reviewed by ${entry.reviewedBy}.`;
+      return `The refill request was reviewed by ${entry.reviewedBy}.`;
     case "patient_response":
       return entry.responseKind === "shipment_confirmation"
-        ? "Delivery confirmation delivered to the pharmacy team."
+        ? "The pharmacy team received your delivery confirmation."
         : entry.responseKind === "payment_follow_up"
-          ? "Payment update delivered to the pharmacy team."
-          : "Response delivered to the pharmacy team.";
+          ? "The pharmacy team received your payment update."
+          : "The pharmacy team received your response.";
     case "patient_response_reminder":
-      return `Reminder ${entry.reminderNumber} was sent.`;
+      return `The pharmacy team sent reminder ${entry.reminderNumber}.`;
     case "patient_response_escalated":
       return entry.reminderCount > 0
-        ? `Follow-up escalated after ${entry.reminderCount} reminder${entry.reminderCount === 1 ? "" : "s"}.`
-        : "Follow-up was escalated.";
+        ? `The pharmacy team escalated follow-up after ${entry.reminderCount} reminder${entry.reminderCount === 1 ? "" : "s"}.`
+        : "The pharmacy team escalated follow-up.";
   }
 }
 
