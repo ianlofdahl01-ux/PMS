@@ -334,7 +334,11 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
     ? timelineChapters.filter((chapter) => chapter.id === requestedTimelineChapter)
     : timelineChapters;
   const timelineHighlights = buildTimelineHighlights(visibleTimelineChapters, formatDateTime) as TimelineHighlight[];
-  const priorityTimelineFocus = buildPriorityTimelineFocus(timelineChapters) as PriorityTimelineFocus | null;
+  const priorityTimelineFocus = buildPriorityTimelineFocus(
+    timelineChapters,
+    prescription,
+    formatDateTime
+  ) as PriorityTimelineFocus | null;
   const trackingUrl = prescription
     ? buildTrackingUrl(prescription.shipmentCarrier, prescription.trackingNumber)
     : null;
@@ -727,7 +731,11 @@ export default async function StatusPage({ searchParams }: StatusPageProps) {
                     <h2>{chapter.title}</h2>
                     <p>{chapter.description}</p>
                     {(() => {
-                      const summary = buildTimelineChapterSummary(chapter, prescription) as TimelineChapterSummary | null;
+                      const summary = buildTimelineChapterSummary(
+                        chapter,
+                        prescription,
+                        formatDateTime
+                      ) as TimelineChapterSummary | null;
 
                       if (!summary) {
                         return null;

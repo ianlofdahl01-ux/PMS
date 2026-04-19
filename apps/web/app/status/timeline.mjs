@@ -483,12 +483,18 @@ export function buildTimelineChapters(statusView) {
   return chapters.filter((chapter) => chapter.entries.length > 0);
 }
 
-export function buildTimelineChapterSummary(chapter, prescription) {
+function formatTimelineSummaryDate(value, formatDateTime) {
+  return typeof formatDateTime === "function" ? formatDateTime(value) : value;
+}
+
+export function buildTimelineChapterSummary(chapter, prescription, formatDateTime) {
   const latestEntry = chapter.entries[0];
 
   if (!latestEntry) {
     return null;
   }
+
+  const formattedOccurredAt = formatTimelineSummaryDate(latestEntry.occurredAt, formatDateTime);
 
   switch (chapter.id) {
     case "progress": {
@@ -496,7 +502,7 @@ export function buildTimelineChapterSummary(chapter, prescription) {
 
       return {
         currentIssue: progressSummary.currentIssue,
-        latestAction: `${buildTimelineShortTitle(latestEntry)} on ${latestEntry.occurredAt}.`,
+        latestAction: `${buildTimelineShortTitle(latestEntry)} on ${formattedOccurredAt}.`,
         nextStep:
           (
             (latestEntry.kind === "workflow" &&
@@ -517,7 +523,7 @@ export function buildTimelineChapterSummary(chapter, prescription) {
           latestEntry.kind === "refill_requested"
             ? "Refill waiting for pharmacy review"
             : "Refill request reviewed",
-        latestAction: `${buildTimelineShortTitle(latestEntry)} on ${latestEntry.occurredAt}.`,
+        latestAction: `${buildTimelineShortTitle(latestEntry)} on ${formattedOccurredAt}.`,
         nextStep:
           latestEntry.kind === "refill_requested"
             ? "The pharmacy team still needs to review the refill request."
@@ -529,7 +535,7 @@ export function buildTimelineChapterSummary(chapter, prescription) {
 
       return {
         currentIssue: shipmentRecoverySummary.currentIssue,
-        latestAction: `${buildTimelineShortTitle(latestEntry)} on ${latestEntry.occurredAt}.`,
+        latestAction: `${buildTimelineShortTitle(latestEntry)} on ${formattedOccurredAt}.`,
         nextStep:
           latestEntry.kind === "shipment_resolution" &&
           latestEntry.resolution === "patient_action_required" &&
@@ -544,7 +550,7 @@ export function buildTimelineChapterSummary(chapter, prescription) {
 
       return {
         currentIssue: deliverySummary.currentIssue,
-        latestAction: `${buildTimelineShortTitle(latestEntry)} on ${latestEntry.occurredAt}.`,
+        latestAction: `${buildTimelineShortTitle(latestEntry)} on ${formattedOccurredAt}.`,
         nextStep: deliverySummary.nextStep,
         requiresPatientAction: deliverySummary.requiresPatientAction
       };
@@ -578,7 +584,7 @@ export function buildTimelineHighlights(chapters, formatDateTime) {
   return highlights;
 }
 
-export function buildPriorityTimelineFocus(chapters) {
+export function buildPriorityTimelineFocus(chapters, prescription, formatDateTime) {
   const priorityOrder = ["shipment_recovery", "refill", "progress", "delivery"];
 
   for (const chapterId of priorityOrder) {
@@ -588,7 +594,7 @@ export function buildPriorityTimelineFocus(chapters) {
       continue;
     }
 
-    const summary = buildTimelineChapterSummary(chapter);
+    const summary = buildTimelineChapterSummary(chapter, prescription, formatDateTime);
     const latestEntry = chapter.entries[0];
 
     if (!summary || !latestEntry) {

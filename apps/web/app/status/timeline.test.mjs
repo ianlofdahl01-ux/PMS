@@ -149,24 +149,28 @@ run("buildTimelineChapterSummary gives refill and shipment recovery a chapter st
   const shipmentRecoveryChapter = chapters.find((chapter) => chapter.id === "shipment_recovery");
   const deliveryChapter = chapters.find((chapter) => chapter.id === "delivery");
   const progressChapter = chapters.find((chapter) => chapter.id === "progress");
+  const formatDateTime = (value) => `formatted:${value}`;
 
-  const refillSummary = refillChapter ? buildTimelineChapterSummary(refillChapter, buildStatusView().prescription) : null;
+  const refillSummary = refillChapter ? buildTimelineChapterSummary(refillChapter, buildStatusView().prescription, formatDateTime) : null;
   const shipmentRecoverySummary = shipmentRecoveryChapter
-    ? buildTimelineChapterSummary(shipmentRecoveryChapter, buildStatusView().prescription)
+    ? buildTimelineChapterSummary(shipmentRecoveryChapter, buildStatusView().prescription, formatDateTime)
     : null;
-  const deliverySummary = deliveryChapter ? buildTimelineChapterSummary(deliveryChapter, buildStatusView().prescription) : null;
-  const progressSummary = progressChapter ? buildTimelineChapterSummary(progressChapter, buildStatusView().prescription) : null;
+  const deliverySummary = deliveryChapter ? buildTimelineChapterSummary(deliveryChapter, buildStatusView().prescription, formatDateTime) : null;
+  const progressSummary = progressChapter ? buildTimelineChapterSummary(progressChapter, buildStatusView().prescription, formatDateTime) : null;
 
   assert.equal(refillSummary?.currentIssue, "Refill waiting for pharmacy review");
+  assert.match(refillSummary?.latestAction ?? "", /Refill requested on formatted:/);
   assert.match(refillSummary?.nextStep ?? "", /still needs to review/);
   assert.equal(refillSummary?.requiresPatientAction, false);
   assert.equal(shipmentRecoverySummary?.currentIssue, "A new delivery attempt has been scheduled.");
-  assert.match(shipmentRecoverySummary?.latestAction ?? "", /Redelivery Scheduled/);
+  assert.match(shipmentRecoverySummary?.latestAction ?? "", /Redelivery Scheduled on formatted:/);
   assert.equal(shipmentRecoverySummary?.requiresPatientAction, false);
   assert.equal(deliverySummary?.currentIssue, "The package is on the vehicle for delivery.");
+  assert.match(deliverySummary?.latestAction ?? "", /Out For Delivery on formatted:/i);
   assert.match(deliverySummary?.nextStep ?? "", /final delivered confirmation/);
   assert.equal(deliverySummary?.requiresPatientAction, false);
   assert.equal(progressSummary?.currentIssue, "A delivery issue is interrupting shipment progress.");
+  assert.match(progressSummary?.latestAction ?? "", /Delivery issue update on formatted:/i);
   assert.match(progressSummary?.nextStep ?? "", /shipment recovery/);
   assert.equal(progressSummary?.requiresPatientAction, false);
 });
@@ -182,12 +186,13 @@ run("buildTimelineBadge and short title produce scan-friendly refill and workflo
 
 run("buildPriorityTimelineFocus picks the highest-priority active chapter", () => {
   const chapters = buildTimelineChapters(buildStatusView());
-  const priorityFocus = buildPriorityTimelineFocus(chapters);
+  const priorityFocus = buildPriorityTimelineFocus(chapters, buildStatusView().prescription, (value) => `formatted:${value}`);
 
   assert.equal(priorityFocus?.chapterId, "shipment_recovery");
   assert.equal(priorityFocus?.chapterTitle, "Shipment recovery");
   assert.equal(priorityFocus?.badge, "Redelivery Scheduled");
   assert.match(priorityFocus?.currentIssue ?? "", /delivery attempt has been scheduled/i);
+  assert.match(priorityFocus?.latestAction ?? "", /formatted:/);
   assert.equal(priorityFocus?.requiresPatientAction, false);
 });
 
@@ -206,10 +211,11 @@ run("buildPriorityTimelineFocus flags patient action when the active chapter nee
   ];
 
   const chapters = buildTimelineChapters(statusView);
-  const priorityFocus = buildPriorityTimelineFocus(chapters);
+  const priorityFocus = buildPriorityTimelineFocus(chapters, statusView.prescription, (value) => `formatted:${value}`);
 
   assert.equal(priorityFocus?.chapterId, "progress");
   assert.equal(priorityFocus?.requiresPatientAction, true);
+  assert.match(priorityFocus?.latestAction ?? "", /formatted:/);
   assert.match(priorityFocus?.currentIssue ?? "", /still needs information from you/i);
   assert.match(priorityFocus?.nextStep ?? "", /reply below|contact the pharmacy team directly/i);
 });
