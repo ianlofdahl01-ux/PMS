@@ -90,6 +90,8 @@ type PriorityTimelineFocus = {
   requiresPatientAction: boolean;
 };
 
+const apiBaseUrl = (process.env.API_BASE_URL ?? "http://localhost:4000").trim();
+
 function formatDateTime(value: string) {
   return new Date(value).toLocaleString();
 }
@@ -268,7 +270,7 @@ async function loadPrescriptionStatus(
   prescriptionId: string,
   dateOfBirth: string
 ): Promise<PrescriptionStatusView | null> {
-  const response = await fetch(`${process.env.API_BASE_URL ?? "http://localhost:4000"}/patient-prescriptions/lookup`, {
+  const response = await fetch(`${apiBaseUrl}/patient-prescriptions/lookup`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
