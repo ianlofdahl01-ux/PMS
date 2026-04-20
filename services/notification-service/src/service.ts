@@ -1,4 +1,5 @@
 import { appConfig } from "../../../packages/config/src";
+import { createProviderAccessToken } from "../../../packages/config/src/auth";
 import {
   buildPatientNotificationMessage,
   buildPatientResponseReminderMessage,
@@ -10,6 +11,7 @@ import type { PrescriptionWorkflowReason } from "../../../packages/shared-contra
 import { getPatient } from "../../patient-service/src/service";
 import { getPrescription } from "../../prescription-service/src/service";
 import { getUserByUsername, listUsers } from "../../user-service/src/service";
+import { readDomainEvents } from "../../event-service/src/repository";
 import { appendNotification, readNotifications, updateNotification } from "./repository";
 
 function buildNotificationId() {
@@ -32,6 +34,8 @@ function buildMessage(event: DomainEvent) {
       return `Prescription ${event.payload.prescriptionId} workflow moved from ${event.payload.fromWorkflowState} to ${event.payload.toWorkflowState}.`;
     case "prescription.patient_responded":
       return `Patient responded for prescription ${event.payload.prescriptionId}. Message: ${event.payload.message}`;
+    case "prescription.provider_responded":
+      return `Provider responded for prescription ${event.payload.prescriptionId}. Message: ${event.payload.message}`;
     case "prescription.patient_response_reminder_sent":
       return buildPatientResponseReminderMessage(event.payload.prescriptionId);
     case "prescription.patient_response_escalated":
@@ -147,6 +151,12 @@ function isPatientResponseEvent(
   return event.eventType === "prescription.patient_responded";
 }
 
+function isProviderResponseEvent(
+  event: DomainEvent
+): event is Extract<DomainEvent, { eventType: "prescription.provider_responded" }> {
+  return event.eventType === "prescription.provider_responded";
+}
+
 function isPatientResponseReminderEvent(
   event: DomainEvent
 ): event is Extract<DomainEvent, { eventType: "prescription.patient_response_reminder_sent" }> {
@@ -213,16 +223,25 @@ function resolvePrescriptionProviderContact(prescription: Awaited<ReturnType<typ
   };
 }
 
+function buildProviderStatusUrl(prescriptionId: string, recipientAddress: string) {
+  const token = createProviderAccessToken({
+    prescriptionId,
+    recipientAddress
+  });
+  return `${appConfig.webBaseUrl.replace(/\/$/, "")}/provider/status?token=${encodeURIComponent(token)}`;
+}
+
 function buildProviderReceiptMessage(input: {
   prescriptionId: string;
   medicationName?: string;
   prescriberName?: string;
   practiceName?: string;
+  statusUrl: string;
 }) {
   const sourceName = input.prescriberName ?? "your office";
   const practice = input.practiceName ? ` at ${input.practiceName}` : "";
   const medication = input.medicationName ? ` for ${input.medicationName}` : "";
-  return `The pharmacy received prescription ${input.prescriptionId}${medication} from ${sourceName}${practice}. We'll send another update if we need clarification.`;
+  return `The pharmacy received prescription ${input.prescriptionId}${medication} from ${sourceName}${practice}. We'll send another update if we need clarification. Review status here: ${input.statusUrl}`;
 }
 
 function buildProviderClarificationMessage(input: {
@@ -232,13 +251,14 @@ function buildProviderClarificationMessage(input: {
   practiceName?: string;
   note?: string;
   issueSubtype?: string;
+  statusUrl: string;
 }) {
   const medication = input.medicationName ? ` for ${input.medicationName}` : "";
   const issueSubtype = input.issueSubtype ? ` Issue: ${input.issueSubtype.replaceAll("_", " ")}.` : "";
   const note = input.note ? ` Note: ${input.note}` : "";
   const sourceName = input.prescriberName ?? "your office";
   const practice = input.practiceName ? ` at ${input.practiceName}` : "";
-  return `The pharmacy needs prescriber follow-up on prescription ${input.prescriptionId}${medication} from ${sourceName}${practice}.${issueSubtype}${note}`.trim();
+  return `The pharmacy needs prescriber follow-up on prescription ${input.prescriptionId}${medication} from ${sourceName}${practice}.${issueSubtype}${note} Review status here: ${input.statusUrl}`.trim();
 }
 
 function buildProviderResolutionUpdateMessage(input: {
@@ -248,12 +268,75 @@ function buildProviderResolutionUpdateMessage(input: {
   practiceName?: string;
   resolution: string;
   note?: string;
+  statusUrl: string;
+  reviewedProviderReply?: boolean;
+  nextStep?: string;
 }) {
   const medication = input.medicationName ? ` for ${input.medicationName}` : "";
   const sourceName = input.prescriberName ?? "your office";
   const practice = input.practiceName ? ` at ${input.practiceName}` : "";
   const note = input.note ? ` Note: ${input.note}` : "";
-  return `The pharmacy recorded a prescriber update for prescription ${input.prescriptionId}${medication} from ${sourceName}${practice}. Outcome: ${input.resolution.replaceAll("_", " ")}.${note}`;
+  const nextStep = input.nextStep ? ` Next step: ${input.nextStep}` : "";
+
+  if (input.reviewedProviderReply) {
+    return `The pharmacy reviewed your recent update for prescription ${input.prescriptionId}${medication} from ${sourceName}${practice}. Outcome: ${input.resolution.replaceAll("_", " ")}.${note}${nextStep} Review status here: ${input.statusUrl}`;
+  }
+
+  return `The pharmacy recorded a prescriber update for prescription ${input.prescriptionId}${medication} from ${sourceName}${practice}. Outcome: ${input.resolution.replaceAll("_", " ")}.${note}${nextStep} Review status here: ${input.statusUrl}`;
+}
+
+function buildInternalProviderResponseMessage(input: {
+  prescriptionId: string;
+  medicationName?: string;
+  recipientAddress: string;
+  message: string;
+}) {
+  const medication = input.medicationName ? ` for ${input.medicationName}` : "";
+  return `Provider responded for prescription ${input.prescriptionId}${medication} from ${input.recipientAddress}. Message: ${input.message}`;
+}
+
+async function hasProviderReplyBeforeResolution(
+  event: Extract<DomainEvent, { eventType: "prescription.prescriber_resolved" }>
+) {
+  const events = await readDomainEvents();
+
+  return events.some(
+    (
+      candidate
+    ): candidate is Extract<DomainEvent, { eventType: "prescription.provider_responded" }> =>
+      candidate.aggregateId === event.aggregateId &&
+      candidate.eventType === "prescription.provider_responded" &&
+      Date.parse(candidate.payload.respondedAt) <= Date.parse(event.payload.resolvedAt)
+  );
+}
+
+function buildProviderNextStepMessage(prescription: Awaited<ReturnType<typeof getPrescription>>) {
+  if (!prescription) {
+    return undefined;
+  }
+
+  if (prescription.workflowStateReason) {
+    if (prescription.workflowStateReason === "provider_question") {
+      return "The pharmacy team is still waiting on one more prescriber-side detail before the prescription can continue.";
+    }
+
+    return `The pharmacy team is now working through ${prescription.workflowStateReason.replaceAll(
+      "_",
+      " "
+    )} before the prescription can keep moving.`;
+  }
+
+  switch (prescription.status) {
+    case "received":
+    case "under_review":
+      return "The pharmacy team can continue pharmacist review and move the prescription toward the next step.";
+    case "payment_pending":
+      return "The prescription is moving into payment or coverage confirmation.";
+    case "ready_for_fulfillment":
+      return "The prescription is ready to move into fulfillment preparation.";
+    case "shipped":
+      return "The prescription has already moved through fulfillment and shipment.";
+  }
 }
 
 async function deliverNotification(notification: NotificationRecord) {
@@ -467,6 +550,7 @@ export async function consumeDomainEvents(events: DomainEvent[]) {
       !isPrescriptionReassignmentEvent(event) &&
       !isPrescriberResolutionEvent(event) &&
       !isPatientResponseEvent(event) &&
+      !isProviderResponseEvent(event) &&
       !isPatientResponseReminderEvent(event) &&
       !isPatientResponseEscalationEvent(event) &&
       !isWorkflowEscalationEvent(event) &&
@@ -530,6 +614,7 @@ export async function consumeDomainEvents(events: DomainEvent[]) {
       const providerAddress = resolveProviderNotificationAddress(event);
 
       if (providerAddress) {
+        const statusUrl = buildProviderStatusUrl(event.payload.prescriptionId, providerAddress);
         notifications.push(
           buildNotificationRecord(
             event,
@@ -542,7 +627,8 @@ export async function consumeDomainEvents(events: DomainEvent[]) {
               prescriptionId: event.payload.prescriptionId,
               medicationName: prescription?.medicationName,
               prescriberName: event.payload.prescriberName,
-              practiceName: event.payload.practiceName
+              practiceName: event.payload.practiceName,
+              statusUrl
             })
           )
         );
@@ -554,6 +640,7 @@ export async function consumeDomainEvents(events: DomainEvent[]) {
       const providerContact = resolvePrescriptionProviderContact(prescription);
 
       if (providerContact) {
+        const statusUrl = buildProviderStatusUrl(event.payload.prescriptionId, providerContact.recipientAddress);
         notifications.push(
           buildNotificationRecord(
             event,
@@ -568,7 +655,8 @@ export async function consumeDomainEvents(events: DomainEvent[]) {
               prescriberName: providerContact.prescriberName,
               practiceName: providerContact.practiceName,
               note: event.payload.note,
-              issueSubtype: event.payload.prescriberIssueSubtype
+              issueSubtype: event.payload.prescriberIssueSubtype,
+              statusUrl
             })
           )
         );
@@ -578,8 +666,10 @@ export async function consumeDomainEvents(events: DomainEvent[]) {
     if (isPrescriberResolutionEvent(event)) {
       const prescription = await getPrescription(event.payload.prescriptionId);
       const providerContact = resolvePrescriptionProviderContact(prescription);
+      const reviewedProviderReply = await hasProviderReplyBeforeResolution(event);
 
       if (providerContact) {
+        const statusUrl = buildProviderStatusUrl(event.payload.prescriptionId, providerContact.recipientAddress);
         notifications.push(
           buildNotificationRecord(
             event,
@@ -594,7 +684,10 @@ export async function consumeDomainEvents(events: DomainEvent[]) {
               prescriberName: providerContact.prescriberName,
               practiceName: providerContact.practiceName,
               resolution: event.payload.resolution,
-              note: event.payload.note
+              note: event.payload.note,
+              statusUrl,
+              reviewedProviderReply,
+              nextStep: buildProviderNextStepMessage(prescription)
             })
           )
         );
@@ -724,6 +817,78 @@ export async function consumeDomainEvents(events: DomainEvent[]) {
               "console-email",
               baseTime,
               patientResponseMessage
+            )
+          );
+        }
+      }
+    }
+
+    if (isProviderResponseEvent(event)) {
+      const admins = (await listUsers()).filter(
+        (user) => user.role === "admin" && user.status === "active"
+      );
+      const prescription = await getPrescription(event.payload.prescriptionId);
+      const providerResponseMessage = buildInternalProviderResponseMessage({
+        prescriptionId: event.payload.prescriptionId,
+        medicationName: prescription?.medicationName,
+        recipientAddress: event.payload.recipientAddress,
+        message: event.payload.message
+      });
+      const potentialOwner = prescription?.assignedPharmacistUsername
+        ? await getUserByUsername(prescription.assignedPharmacistUsername)
+        : null;
+
+      if (potentialOwner) {
+        notifications.push(
+          buildNotificationRecord(
+            event,
+            "in_app",
+            potentialOwner.id,
+            potentialOwner.username,
+            "in_app",
+            baseTime,
+            providerResponseMessage
+          )
+        );
+
+        if (looksLikeEmail(potentialOwner.username)) {
+          notifications.push(
+            buildNotificationRecord(
+              event,
+              "email",
+              potentialOwner.id,
+              potentialOwner.username,
+              "console-email",
+              baseTime,
+              providerResponseMessage
+            )
+          );
+        }
+      }
+
+      for (const admin of admins) {
+        notifications.push(
+          buildNotificationRecord(
+            event,
+            "in_app",
+            admin.id,
+            admin.username,
+            "in_app",
+            baseTime,
+            providerResponseMessage
+          )
+        );
+
+        if (looksLikeEmail(admin.username)) {
+          notifications.push(
+            buildNotificationRecord(
+              event,
+              "email",
+              admin.id,
+              admin.username,
+              "console-email",
+              baseTime,
+              providerResponseMessage
             )
           );
         }

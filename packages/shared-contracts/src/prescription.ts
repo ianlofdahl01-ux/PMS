@@ -359,3 +359,76 @@ export type PrescriptionStatusView = {
   timeline: PatientPrescriptionTimelineEntry[];
   patientResponseFollowUp?: PatientResponseFollowUpSummary;
 };
+
+export type ProviderPrescriptionTimelineEntry =
+  | {
+      kind: "provider_received";
+      occurredAt: string;
+      sourceChannel: PrescriptionSourceChannel;
+      sourceLabel?: string;
+      externalReferenceId?: string;
+    }
+  | {
+      kind: "provider_response";
+      occurredAt: string;
+      recipientAddress: string;
+      message: string;
+      responseChannel: PrescriptionSourceChannel;
+    }
+  | {
+      kind: "status";
+      occurredAt: string;
+      status: PrescriptionStatus;
+      note?: string;
+    }
+  | {
+      kind: "provider_question";
+      occurredAt: string;
+      workflowState: PrescriptionWorkflowState;
+      issueSubtype?: PrescriberIssueSubtype;
+      note?: string;
+      updatedBy: string;
+    }
+  | {
+      kind: "provider_outreach";
+      occurredAt: string;
+      channel: PrescriberOutreachChannel;
+      issueSubtype?: PrescriberIssueSubtype;
+      note: string;
+      attemptedBy: string;
+    }
+  | {
+      kind: "provider_resolution";
+      occurredAt: string;
+      resolution: PrescriberResolution;
+      issueSubtype?: PrescriberIssueSubtype;
+      note?: string;
+      resolvedBy: string;
+      channel?: PrescriberOutreachChannel;
+    };
+
+export type ProviderPrescriptionStatusView = {
+  prescription: Pick<
+    PrescriptionRecord,
+    | "id"
+    | "medicationName"
+    | "status"
+    | "createdAt"
+    | "workflowState"
+    | "workflowStateReason"
+    | "workflowStateNote"
+    | "workflowStateUpdatedAt"
+    | "prescriberIssueSubtype"
+    | "prescriberResolution"
+    | "prescriberResolutionNote"
+    | "prescriberResolvedAt"
+    | "sourceMetadata"
+  >;
+  provider: {
+    recipientAddress: string;
+    prescriberName?: string;
+    practiceName?: string;
+    expiresAt: string;
+  };
+  timeline: ProviderPrescriptionTimelineEntry[];
+};

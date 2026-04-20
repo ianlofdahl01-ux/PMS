@@ -139,6 +139,17 @@ async function patchJson(url: string, body: unknown, token: string) {
   return { response, payload };
 }
 
+async function getJson(url: string, token: string) {
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+  const payload = await response.json();
+
+  return { response, payload };
+}
+
 async function run() {
   await withIsolatedWorkspace(async ({ userService, notificationService, eventService, apiBaseUrl }) => {
     const intake = await postJson(`${apiBaseUrl}/intake/provider`, {
@@ -206,6 +217,20 @@ async function run() {
     assert.ok(providerReceipt);
     assert.match(providerReceipt?.message ?? "", /received prescription/i);
     assert.match(providerReceipt?.message ?? "", /Rosuvastatin 10 mg/i);
+    const receiptLink = providerReceipt?.message.match(/\/provider\/status\?token=([A-Za-z0-9._%~-]+)/)?.[1];
+    assert.ok(receiptLink);
+
+    const initialProviderStatusLookup = await postJson(`${apiBaseUrl}/provider-prescriptions/lookup`, {
+      token: decodeURIComponent(receiptLink ?? "")
+    });
+    assert.equal(initialProviderStatusLookup.response.status, 200);
+    assert.equal(initialProviderStatusLookup.payload.prescription.id, prescriptionId);
+    assert.equal(initialProviderStatusLookup.payload.provider.recipientAddress, "dr.singh@exampleclinic.com");
+    assert.ok(
+      initialProviderStatusLookup.payload.timeline.some(
+        (entry: { kind: string }) => entry.kind === "provider_received"
+      )
+    );
 
     await userService.createUser({
       username: "provider.followup@example.com",
@@ -223,6 +248,16 @@ async function run() {
     assert.equal(login.response.status, 200);
     const token = login.payload.token as string;
 
+    const claimAssignment = await patchJson(
+      `${apiBaseUrl}/prescriptions/${prescriptionId}/assignment`,
+      {
+        assignedPharmacistUsername: "provider.followup@example.com",
+        note: "Owning provider follow-up for this intake."
+      },
+      token
+    );
+    assert.equal(claimAssignment.response.status, 200);
+
     const workflowUpdate = await patchJson(
       `${apiBaseUrl}/prescriptions/${prescriptionId}/workflow-state`,
       {
@@ -234,6 +269,67 @@ async function run() {
       token
     );
     assert.equal(workflowUpdate.response.status, 200);
+
+    const notificationsAfterQuestion = await notificationService.listNotifications();
+    const providerQuestionNotification = notificationsAfterQuestion.find(
+      (notification) =>
+        notification.relatedPrescriptionId === prescriptionId &&
+        notification.sourceEventType === "prescription.workflow_updated" &&
+        notification.channel === "email" &&
+        notification.recipientAddress === "dr.singh@exampleclinic.com"
+    );
+
+    assert.ok(providerQuestionNotification);
+    assert.match(providerQuestionNotification?.message ?? "", /needs prescriber follow-up/i);
+    assert.match(providerQuestionNotification?.message ?? "", /starting dose/i);
+    const questionLink = providerQuestionNotification?.message.match(/\/provider\/status\?token=([A-Za-z0-9._%~-]+)/)?.[1];
+    assert.ok(questionLink);
+
+    const providerReply = await postJson(`${apiBaseUrl}/provider-prescriptions/respond`, {
+      token: decodeURIComponent(questionLink ?? ""),
+      message: "Confirmed 10 mg nightly. Please proceed and call if any other questions come up."
+    });
+    assert.equal(providerReply.response.status, 200);
+
+    const providerStatusLookupAfterReply = await postJson(`${apiBaseUrl}/provider-prescriptions/lookup`, {
+      token: decodeURIComponent(questionLink ?? "")
+    });
+    assert.equal(providerStatusLookupAfterReply.response.status, 200);
+    assert.ok(
+      providerStatusLookupAfterReply.payload.timeline.some(
+        (entry: { kind: string; message?: string }) =>
+          entry.kind === "provider_response" &&
+          entry.message ===
+            "Confirmed 10 mg nightly. Please proceed and call if any other questions come up."
+      )
+    );
+    assert.equal(providerStatusLookupAfterReply.payload.prescription.workflowStateReason, "provider_question");
+
+    const queueAfterProviderReply = await getJson(`${apiBaseUrl}/pharmacist/queue`, token);
+    assert.equal(queueAfterProviderReply.response.status, 200);
+    const providerReplyQueueItem = queueAfterProviderReply.payload.find(
+      (item: { prescription: { id: string } }) => item.prescription.id === prescriptionId
+    );
+    assert.ok(providerReplyQueueItem);
+    assert.equal(providerReplyQueueItem.worklist.providerResponseNeedsReview, true);
+    assert.equal(
+      providerReplyQueueItem.latestProviderResponse.message,
+      "Confirmed 10 mg nightly. Please proceed and call if any other questions come up."
+    );
+    assert.match(providerReplyQueueItem.worklist.reasons.join(" | "), /provider replied and needs pharmacist review/i);
+
+    const notificationsAfterProviderReply = await notificationService.listNotifications();
+    const providerReplyNotification = notificationsAfterProviderReply.find(
+      (notification) =>
+        notification.relatedPrescriptionId === prescriptionId &&
+        notification.sourceEventType === "prescription.provider_responded" &&
+        notification.channel === "email" &&
+        notification.recipientAddress === "provider.followup@example.com"
+    );
+
+    assert.ok(providerReplyNotification);
+    assert.match(providerReplyNotification?.message ?? "", /provider responded/i);
+    assert.match(providerReplyNotification?.message ?? "", /10 mg nightly/i);
 
     const prescriberResolution = await postJson(
       `${apiBaseUrl}/prescriptions/${prescriptionId}/prescriber-resolution`,
@@ -248,14 +344,7 @@ async function run() {
     assert.equal(prescriberResolution.response.status, 200);
 
     const notificationsAfterFollowUp = await notificationService.listNotifications();
-    const providerQuestionNotification = notificationsAfterFollowUp.find(
-      (notification) =>
-        notification.relatedPrescriptionId === prescriptionId &&
-        notification.sourceEventType === "prescription.workflow_updated" &&
-        notification.channel === "email" &&
-        notification.recipientAddress === "dr.singh@exampleclinic.com"
-    );
-    const providerResolutionNotification = notificationsAfterFollowUp.find(
+    const followUpResolutionNotification = notificationsAfterFollowUp.find(
       (notification) =>
         notification.relatedPrescriptionId === prescriptionId &&
         notification.sourceEventType === "prescription.prescriber_resolved" &&
@@ -263,13 +352,38 @@ async function run() {
         notification.recipientAddress === "dr.singh@exampleclinic.com"
     );
 
-    assert.ok(providerQuestionNotification);
-    assert.match(providerQuestionNotification?.message ?? "", /needs prescriber follow-up/i);
-    assert.match(providerQuestionNotification?.message ?? "", /starting dose/i);
+    assert.ok(followUpResolutionNotification);
+    assert.match(followUpResolutionNotification?.message ?? "", /reviewed your recent update/i);
+    assert.match(followUpResolutionNotification?.message ?? "", /clarification received/i);
+    assert.match(followUpResolutionNotification?.message ?? "", /next step:/i);
+    const resolutionLink = followUpResolutionNotification?.message.match(/\/provider\/status\?token=([A-Za-z0-9._%~-]+)/)?.[1];
+    assert.ok(resolutionLink);
 
-    assert.ok(providerResolutionNotification);
-    assert.match(providerResolutionNotification?.message ?? "", /prescriber update/i);
-    assert.match(providerResolutionNotification?.message ?? "", /clarification received/i);
+    const providerStatusLookupAfterFollowUp = await postJson(`${apiBaseUrl}/provider-prescriptions/lookup`, {
+      token: decodeURIComponent(resolutionLink ?? "")
+    });
+    assert.equal(providerStatusLookupAfterFollowUp.response.status, 200);
+    assert.equal(providerStatusLookupAfterFollowUp.payload.prescription.workflowStateReason, undefined);
+    assert.equal(providerStatusLookupAfterFollowUp.payload.prescription.prescriberResolution, "clarification_received");
+    assert.ok(
+      providerStatusLookupAfterFollowUp.payload.timeline.some(
+        (entry: { kind: string }) => entry.kind === "provider_question"
+      )
+    );
+    assert.ok(
+      providerStatusLookupAfterFollowUp.payload.timeline.some(
+        (entry: { kind: string; resolution?: string }) =>
+          entry.kind === "provider_resolution" && entry.resolution === "clarification_received"
+      )
+    );
+
+    const queueAfterResolution = await getJson(`${apiBaseUrl}/pharmacist/queue`, token);
+    assert.equal(queueAfterResolution.response.status, 200);
+    const resolvedQueueItem = queueAfterResolution.payload.find(
+      (item: { prescription: { id: string } }) => item.prescription.id === prescriptionId
+    );
+    assert.ok(resolvedQueueItem);
+    assert.equal(resolvedQueueItem.worklist.providerResponseNeedsReview, false);
   });
 }
 

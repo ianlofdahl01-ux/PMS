@@ -50,6 +50,10 @@ import type {
   PharmacistWorklistInsight,
   PharmacistWorklistPriority,
   PatientPrescriptionTimelineEntry,
+  ProviderResponseSummary,
+  ProviderLifecycleSummary,
+  ProviderPrescriptionStatusView,
+  ProviderPrescriptionTimelineEntry,
   PrescriptionHandoffSummary,
   PrescriptionStatus,
   PrescriptionWorkflowReason,
@@ -60,6 +64,7 @@ import type {
   PrescriptionStatusHistoryEntry,
   DomainEvent
 } from "../../../packages/shared-contracts/src";
+import { verifyProviderAccessToken } from "../../../packages/config/src/auth";
 import {
   createPatient,
   getPatient,
@@ -276,10 +281,12 @@ export async function getPharmacistQueue(status?: PrescriptionStatus): Promise<P
 
       const latestHandoff = getLatestHandoffSummary(prescription.id, auditEntries);
       const latestPatientResponse = getLatestPatientResponseSummary(prescription.id, events);
+      const latestProviderResponse = getLatestProviderResponseSummary(prescription.id, events);
       const recentPayerOutreachAttempts = getRecentPayerOutreachAttempts(prescription.id, events);
       const insuranceResolution = getInsuranceResolutionSummary(prescription, events);
       const recentPrescriberOutreachAttempts = getRecentPrescriberOutreachAttempts(prescription.id, events);
       const prescriberResolution = getPrescriberResolutionSummary(prescription, events);
+      const providerLifecycle = getProviderLifecycleSummary(prescription.id, events, prescriberResolution);
       const recentSupplierOutreachAttempts = getRecentSupplierOutreachAttempts(prescription.id, events);
       const inventoryResolution = getInventoryResolutionSummary(prescription, events);
       const recentSchedulingOutreachAttempts = getRecentSchedulingOutreachAttempts(prescription.id, events);
@@ -299,6 +306,7 @@ export async function getPharmacistQueue(status?: PrescriptionStatus): Promise<P
         prescription,
         latestHandoff,
         latestPatientResponse,
+        latestProviderResponse,
         patientResponseFollowUp,
         insuranceResolution,
         prescriberResolution,
@@ -332,6 +340,8 @@ export async function getPharmacistQueue(status?: PrescriptionStatus): Promise<P
         recentCarrierOutreachAttempts,
         ...(shipmentResolution ? { shipmentResolution } : {}),
         ...(latestPatientResponse ? { latestPatientResponse } : {}),
+        ...(latestProviderResponse ? { latestProviderResponse } : {}),
+        ...(providerLifecycle ? { providerLifecycle } : {}),
         ...(patientResponseFollowUp ? { patientResponseFollowUp } : {}),
         recentOutreachAttempts,
         ...(prescription.outreachResolution && prescription.outreachResolvedAt && prescription.outreachResolvedBy
@@ -425,6 +435,81 @@ function getLatestPatientResponseSummary(
   return {
     respondedAt: latestPatientResponse.payload.respondedAt,
     message: latestPatientResponse.payload.message
+  };
+}
+
+function getLatestProviderResponseSummary(
+  prescriptionId: string,
+  events: DomainEvent[]
+): ProviderResponseSummary | undefined {
+  const latestProviderResponse = events
+    .filter(
+      (event): event is Extract<DomainEvent, { eventType: "prescription.provider_responded" }> =>
+        event.aggregateId === prescriptionId && event.eventType === "prescription.provider_responded"
+    )
+    .sort((left, right) => Date.parse(right.payload.respondedAt) - Date.parse(left.payload.respondedAt))[0];
+
+  if (!latestProviderResponse) {
+    return undefined;
+  }
+
+  return {
+    respondedAt: latestProviderResponse.payload.respondedAt,
+    recipientAddress: latestProviderResponse.payload.recipientAddress,
+    message: latestProviderResponse.payload.message,
+    responseChannel: latestProviderResponse.payload.responseChannel
+  };
+}
+
+function getProviderLifecycleSummary(
+  prescriptionId: string,
+  events: DomainEvent[],
+  prescriberResolution: PrescriberResolutionSummary | undefined
+): ProviderLifecycleSummary | undefined {
+  const intakeEvent = events
+    .filter(
+      (event): event is Extract<DomainEvent, { eventType: "prescription.provider_received" }> =>
+        event.aggregateId === prescriptionId && event.eventType === "prescription.provider_received"
+    )
+    .sort((left, right) => Date.parse(right.payload.receivedAt) - Date.parse(left.payload.receivedAt))[0];
+  const clarificationEvent = events
+    .filter(
+      (event): event is Extract<DomainEvent, { eventType: "prescription.workflow_updated" }> =>
+        event.aggregateId === prescriptionId &&
+        event.eventType === "prescription.workflow_updated" &&
+        event.payload.reason === "provider_question"
+    )
+    .sort((left, right) => Date.parse(right.payload.updatedAt) - Date.parse(left.payload.updatedAt))[0];
+  const replyEvent = events
+    .filter(
+      (event): event is Extract<DomainEvent, { eventType: "prescription.provider_responded" }> =>
+        event.aggregateId === prescriptionId && event.eventType === "prescription.provider_responded"
+    )
+    .sort((left, right) => Date.parse(right.payload.respondedAt) - Date.parse(left.payload.respondedAt))[0];
+
+  if (!intakeEvent && !clarificationEvent && !replyEvent && !prescriberResolution) {
+    return undefined;
+  }
+
+  return {
+    intakeSentAt: intakeEvent?.payload.receivedAt,
+    intakeSourceChannel: intakeEvent?.payload.sourceChannel,
+    clarificationRequestedAt: clarificationEvent?.payload.updatedAt,
+    clarificationRequestedBy: clarificationEvent?.payload.updatedBy,
+    latestReplyReceivedAt: replyEvent?.payload.respondedAt,
+    latestReplyChannel: replyEvent?.payload.responseChannel,
+    latestReviewResolvedAt:
+      replyEvent && prescriberResolution && Date.parse(prescriberResolution.resolvedAt) >= Date.parse(replyEvent.payload.respondedAt)
+        ? prescriberResolution.resolvedAt
+        : undefined,
+    latestReviewResolvedBy:
+      replyEvent && prescriberResolution && Date.parse(prescriberResolution.resolvedAt) >= Date.parse(replyEvent.payload.respondedAt)
+        ? prescriberResolution.resolvedBy
+        : undefined,
+    latestReviewOutcome:
+      replyEvent && prescriberResolution && Date.parse(prescriberResolution.resolvedAt) >= Date.parse(replyEvent.payload.respondedAt)
+        ? prescriberResolution.resolution
+        : undefined
   };
 }
 
@@ -849,6 +934,7 @@ function buildWorklistInsight(
   prescription: PharmacistQueueItem["prescription"],
   latestHandoff: PrescriptionHandoffSummary | undefined,
   latestPatientResponse: PatientResponseSummary | undefined,
+  latestProviderResponse: ProviderResponseSummary | undefined,
   patientResponseFollowUp: PatientResponseFollowUpSummary | undefined,
   insuranceResolution: InsuranceResolutionSummary | undefined,
   prescriberResolution: PrescriberResolutionSummary | undefined,
@@ -864,6 +950,8 @@ function buildWorklistInsight(
     Boolean(latestPatientResponse) &&
     prescription.workflowState === "pending" &&
     prescription.workflowStateUpdatedBy === "patient";
+  const providerResponseNeedsReview =
+    Boolean(latestProviderResponse) && prescription.workflowStateReason === "provider_question";
   const executionBucket =
     prescription.workflowState === "blocked" || prescription.workflowState === "paused" ? "watch" : "active";
   const currentStageStartedAt = getCurrentStageStartedAt(
@@ -893,6 +981,11 @@ function buildWorklistInsight(
   if (patientResponseNeedsReview) {
     priorityScore += 46;
     reasons.unshift("Patient replied and work can resume");
+  }
+
+  if (providerResponseNeedsReview) {
+    priorityScore += 42;
+    reasons.unshift("Provider replied and needs pharmacist review");
   }
 
   if (prescription.workflowStateReason === "insurance_issue" && prescription.insuranceIssueSubtype) {
@@ -1089,6 +1182,7 @@ function buildWorklistInsight(
     executionBucket,
     awaitingExternalResponse,
     patientResponseNeedsReview,
+    providerResponseNeedsReview,
     reasons
   };
 }
@@ -3610,6 +3704,95 @@ export async function getPatientPrescriptionTimeline(
     .sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt));
 }
 
+export async function getProviderPrescriptionTimeline(
+  prescriptionId: string
+): Promise<ProviderPrescriptionTimelineEntry[]> {
+  const events = await listDomainEvents();
+
+  return events
+    .filter(
+      (
+        event
+      ): event is Extract<
+        DomainEvent,
+        {
+          eventType:
+            | "prescription.provider_received"
+            | "prescription.provider_responded"
+            | "prescription.status_changed"
+            | "prescription.workflow_updated"
+            | "prescription.prescriber_outreach_attempt_logged"
+            | "prescription.prescriber_resolved";
+        }
+      > =>
+        event.aggregateId === prescriptionId &&
+        (
+          event.eventType === "prescription.provider_received" ||
+          event.eventType === "prescription.provider_responded" ||
+          event.eventType === "prescription.status_changed" ||
+          event.eventType === "prescription.prescriber_outreach_attempt_logged" ||
+          event.eventType === "prescription.prescriber_resolved" ||
+          (event.eventType === "prescription.workflow_updated" && event.payload.reason === "provider_question")
+        )
+    )
+    .map((event): ProviderPrescriptionTimelineEntry => {
+      switch (event.eventType) {
+        case "prescription.provider_received":
+          return {
+            kind: "provider_received",
+            occurredAt: event.payload.receivedAt,
+            sourceChannel: event.payload.sourceChannel,
+            sourceLabel: event.payload.sourceLabel,
+            externalReferenceId: event.payload.externalReferenceId
+          };
+        case "prescription.provider_responded":
+          return {
+            kind: "provider_response",
+            occurredAt: event.payload.respondedAt,
+            recipientAddress: event.payload.recipientAddress,
+            message: event.payload.message,
+            responseChannel: event.payload.responseChannel
+          };
+        case "prescription.status_changed":
+          return {
+            kind: "status",
+            occurredAt: event.payload.updatedAt,
+            status: event.payload.toStatus,
+            note: event.payload.note
+          };
+        case "prescription.workflow_updated":
+          return {
+            kind: "provider_question",
+            occurredAt: event.payload.updatedAt,
+            workflowState: event.payload.toWorkflowState,
+            issueSubtype: event.payload.prescriberIssueSubtype as PrescriberIssueSubtype | undefined,
+            note: event.payload.note,
+            updatedBy: event.payload.updatedBy
+          };
+        case "prescription.prescriber_outreach_attempt_logged":
+          return {
+            kind: "provider_outreach",
+            occurredAt: event.payload.attemptedAt,
+            channel: event.payload.channel,
+            issueSubtype: event.payload.prescriberIssueSubtype,
+            note: event.payload.note,
+            attemptedBy: event.payload.attemptedBy
+          };
+        case "prescription.prescriber_resolved":
+          return {
+            kind: "provider_resolution",
+            occurredAt: event.payload.resolvedAt,
+            resolution: event.payload.resolution,
+            issueSubtype: event.payload.prescriberIssueSubtype,
+            note: event.payload.note,
+            resolvedBy: event.payload.resolvedBy,
+            channel: event.payload.channel
+          };
+      }
+    })
+    .sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt));
+}
+
 export async function buildPrescriptionStatusView(
   prescriptionId: string
 ): Promise<PrescriptionStatusView | null> {
@@ -3636,6 +3819,122 @@ export async function buildPrescriptionStatusView(
         ? (await getPharmacistQueue()).find((item) => item.prescription.id === prescriptionId)?.patientResponseFollowUp
         : undefined
   };
+}
+
+export async function lookupProviderPrescriptionStatus(
+  token: string
+): Promise<ProviderPrescriptionStatusView | null> {
+  const access = verifyProviderAccessToken(token);
+
+  if (!access) {
+    throw new Error("Provider status link is invalid or expired.");
+  }
+
+  const prescription = await getPrescriptionStatus(access.prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  if (prescription.sourceMetadata?.originatorRole !== "prescriber") {
+    throw new Error("Provider status link is no longer valid for this prescription.");
+  }
+
+  const providerEmail =
+    prescription.sourceMetadata.prescriber?.email?.trim().toLowerCase() ||
+    prescription.sourceMetadata.prescriber?.ehrMailbox?.trim().toLowerCase();
+
+  if (!providerEmail || providerEmail !== access.recipientAddress) {
+    throw new Error("Provider status link is no longer valid for this contact.");
+  }
+
+  return {
+    prescription: {
+      id: prescription.id,
+      medicationName: prescription.medicationName,
+      status: prescription.status,
+      createdAt: prescription.createdAt,
+      workflowState: prescription.workflowState,
+      workflowStateReason: prescription.workflowStateReason,
+      workflowStateNote: prescription.workflowStateNote,
+      workflowStateUpdatedAt: prescription.workflowStateUpdatedAt,
+      prescriberIssueSubtype: prescription.prescriberIssueSubtype,
+      prescriberResolution: prescription.prescriberResolution,
+      prescriberResolutionNote: prescription.prescriberResolutionNote,
+      prescriberResolvedAt: prescription.prescriberResolvedAt,
+      sourceMetadata: prescription.sourceMetadata
+    },
+    provider: {
+      recipientAddress: access.recipientAddress,
+      prescriberName: prescription.sourceMetadata.prescriber?.prescriberName,
+      practiceName: prescription.sourceMetadata.prescriber?.practiceName,
+      expiresAt: access.expiresAt
+    },
+    timeline: await getProviderPrescriptionTimeline(prescription.id)
+  };
+}
+
+export async function submitProviderResponse(
+  token: string,
+  input: {
+    message: string;
+  }
+) {
+  const access = verifyProviderAccessToken(token);
+
+  if (!access) {
+    throw new Error("Provider status link is invalid or expired.");
+  }
+
+  const prescription = await getPrescriptionStatus(access.prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  if (prescription.sourceMetadata?.originatorRole !== "prescriber") {
+    throw new Error("Provider status link is no longer valid for this prescription.");
+  }
+
+  const providerEmail =
+    prescription.sourceMetadata.prescriber?.email?.trim().toLowerCase() ||
+    prescription.sourceMetadata.prescriber?.ehrMailbox?.trim().toLowerCase();
+
+  if (!providerEmail || providerEmail !== access.recipientAddress) {
+    throw new Error("Provider status link is no longer valid for this contact.");
+  }
+
+  const trimmedMessage = input.message.trim();
+  const respondedAt = new Date().toISOString();
+
+  await publishDomainEvent({
+    eventType: "prescription.provider_responded",
+    aggregateType: "prescription",
+    aggregateId: prescription.id,
+    payload: {
+      prescriptionId: prescription.id,
+      patientId: prescription.patientId,
+      recipientAddress: access.recipientAddress,
+      message: trimmedMessage,
+      respondedAt,
+      responseChannel: "provider_portal"
+    }
+  });
+
+  await recordAuditEvent({
+    actorId: access.recipientAddress,
+    actorRole: "user",
+    action: "prescription.provider_responded",
+    targetType: "prescription",
+    targetId: prescription.id,
+    details: {
+      recipientAddress: access.recipientAddress,
+      responseChannel: "provider_portal",
+      message: trimmedMessage
+    }
+  });
+
+  return prescription;
 }
 
 export async function lookupPatientPrescriptionStatus(

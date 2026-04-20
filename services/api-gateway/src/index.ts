@@ -83,6 +83,8 @@ import {
   getOperationalSettingsView,
   movePrescriptionToWorkflowState,
   movePrescriptionToStatus,
+  lookupProviderPrescriptionStatus,
+  submitProviderResponse,
   lookupPatientPrescriptionStatus,
   runOperationalEscalationSweep,
   recordQueueViewed
@@ -1042,6 +1044,63 @@ const server = createServer(async (request, response) => {
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unable to look up prescription";
         sendJson(response, 400, { error: message });
+      }
+
+      return;
+    }
+
+    if (request.method === "POST" && request.url === "/provider-prescriptions/lookup") {
+      const body = await readBody<{ token?: string }>(request);
+
+      if (!body.token?.trim()) {
+        sendJson(response, 400, { error: "Provider status token is required." });
+        return;
+      }
+
+      try {
+        const statusView = await lookupProviderPrescriptionStatus(body.token.trim());
+
+        if (!statusView) {
+          sendJson(response, 404, { error: "Prescription not found" });
+          return;
+        }
+
+        sendJson(response, 200, statusView);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to look up provider prescription";
+        sendJson(response, 401, { error: message });
+      }
+
+      return;
+    }
+
+    if (request.method === "POST" && request.url === "/provider-prescriptions/respond") {
+      const body = await readBody<{ token?: string; message?: string }>(request);
+
+      if (!body.token?.trim()) {
+        sendJson(response, 400, { error: "Provider status token is required." });
+        return;
+      }
+
+      const validation = validatePatientResponse({ message: body.message });
+
+      if (!validation.success) {
+        sendJson(response, 400, { errors: validation.errors });
+        return;
+      }
+
+      try {
+        const prescription = await submitProviderResponse(body.token.trim(), validation.data);
+
+        if (!prescription) {
+          sendJson(response, 404, { error: "Prescription not found" });
+          return;
+        }
+
+        sendJson(response, 200, prescription);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to submit provider response";
+        sendJson(response, 401, { error: message });
       }
 
       return;

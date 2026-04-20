@@ -12,6 +12,12 @@ type SessionPayload = {
   expiresAt: string;
 };
 
+type ProviderAccessPayload = {
+  prescriptionId: string;
+  recipientAddress: string;
+  expiresAt: string;
+};
+
 function encode(value: string) {
   return Buffer.from(value, "utf8").toString("base64url");
 }
@@ -23,6 +29,13 @@ function decode(value: string) {
 function sign(data: string) {
   return crypto
     .createHmac("sha256", appConfig.pharmacistSessionSecret)
+    .update(data)
+    .digest("base64url");
+}
+
+function signProviderAccess(data: string) {
+  return crypto
+    .createHmac("sha256", appConfig.providerStatusSecret)
     .update(data)
     .digest("base64url");
 }
@@ -98,4 +111,57 @@ export function verifyPharmacistSessionToken(token: string | undefined) {
   }
 
   return session.role === "pharmacist" || session.role === "admin" ? session : null;
+}
+
+export function createProviderAccessToken(input: {
+  prescriptionId: string;
+  recipientAddress: string;
+}) {
+  const payload: ProviderAccessPayload = {
+    prescriptionId: input.prescriptionId,
+    recipientAddress: input.recipientAddress.trim().toLowerCase(),
+    expiresAt: new Date(
+      Date.now() + Math.max(1, appConfig.providerStatusLinkTtlHours) * 60 * 60 * 1000
+    ).toISOString()
+  };
+
+  const encodedPayload = encode(JSON.stringify(payload));
+  const signature = signProviderAccess(encodedPayload);
+  return `${encodedPayload}.${signature}`;
+}
+
+export function verifyProviderAccessToken(token: string | undefined) {
+  if (!token) {
+    return null;
+  }
+
+  const [encodedPayload, signature] = token.split(".");
+
+  if (!encodedPayload || !signature) {
+    return null;
+  }
+
+  if (signProviderAccess(encodedPayload) !== signature) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(decode(encodedPayload)) as ProviderAccessPayload;
+
+    if (!payload.prescriptionId?.trim() || !payload.recipientAddress?.trim()) {
+      return null;
+    }
+
+    if (Date.parse(payload.expiresAt) <= Date.now()) {
+      return null;
+    }
+
+    return {
+      prescriptionId: payload.prescriptionId,
+      recipientAddress: payload.recipientAddress.trim().toLowerCase(),
+      expiresAt: payload.expiresAt
+    };
+  } catch {
+    return null;
+  }
 }

@@ -881,6 +881,58 @@ export async function resolvePrescriberAction(formData: FormData) {
   redirectToPharmacistSuccess(prescriptionId.trim(), "prescriber_resolved");
 }
 
+export async function reviewProviderReplyAction(formData: FormData) {
+  const prescriptionId = formData.get("prescriptionId");
+  const providerReplyMessage = formData.get("providerReplyMessage");
+  const prescriberIssueSubtype = formData.get("prescriberIssueSubtype");
+  const token = await getPharmacistToken();
+
+  if (typeof prescriptionId !== "string") {
+    return redirectToPharmacistError("provider_reply_reviewed", "Provider reply details were missing.");
+  }
+
+  if (!token) {
+    return redirectToPharmacistError(
+      "provider_reply_reviewed",
+      "Your pharmacist session expired. Sign in and try again.",
+      { prescriptionId: prescriptionId.trim() }
+    );
+  }
+
+  const normalizedMessage = typeof providerReplyMessage === "string" ? providerReplyMessage.trim() : "";
+  const note = normalizedMessage
+    ? `Reviewed provider secure update: ${normalizedMessage}`
+    : "Reviewed provider secure update and resumed pharmacist review.";
+
+  const response = await fetch(`${appConfig.apiBaseUrl}/prescriptions/${prescriptionId.trim()}/prescriber-resolution`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      resolution: "clarification_received" as PrescriberResolution,
+      prescriberIssueSubtype:
+        typeof prescriberIssueSubtype === "string"
+          ? (prescriberIssueSubtype.trim() || undefined) as PrescriberIssueSubtype | undefined
+          : undefined,
+      note
+    }),
+    cache: "no-store"
+  });
+
+  if (!response.ok) {
+    return redirectToPharmacistError(
+      "provider_reply_reviewed",
+      await readPharmacistActionError(response, "Unable to mark this provider reply as reviewed."),
+      { prescriptionId: prescriptionId.trim() }
+    );
+  }
+
+  revalidatePath("/pharmacist");
+  redirectToPharmacistSuccess(prescriptionId.trim(), "provider_reply_reviewed");
+}
+
 export async function logSupplierOutreachAttemptAction(formData: FormData) {
   const prescriptionId = formData.get("prescriptionId");
   const channel = formData.get("channel");

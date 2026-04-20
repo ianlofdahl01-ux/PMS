@@ -59,6 +59,7 @@ export type AuditLogEntry = {
     | "prescription.shipment_resolved"
     | "prescription.prescriber_outreach_attempt_logged"
     | "prescription.prescriber_resolved"
+    | "prescription.provider_responded"
     | "prescription.supplier_outreach_attempt_logged"
     | "prescription.inventory_resolved"
     | "prescription.payer_outreach_attempt_logged"
@@ -242,6 +243,21 @@ export type DomainEvent =
         channel?: "phone" | "fax" | "ehr" | "email" | "other";
         resolvedAt: string;
         resolvedBy: string;
+      };
+      createdAt: string;
+    }
+  | {
+      id: string;
+      eventType: "prescription.provider_responded";
+      aggregateType: "prescription";
+      aggregateId: string;
+      payload: {
+        prescriptionId: string;
+        patientId: string;
+        recipientAddress: string;
+        message: string;
+        respondedAt: string;
+        responseChannel: "provider_portal" | "ehr" | "fax" | "phone" | "api" | "other";
       };
       createdAt: string;
     }

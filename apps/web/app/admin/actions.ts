@@ -1095,6 +1095,55 @@ export async function resolveControlTowerPrescriber(formData: FormData) {
   revalidatePath("/admin");
 }
 
+export async function reviewControlTowerProviderReply(formData: FormData) {
+  const token = await getToken();
+  const prescriptionId = formData.get("prescriptionId");
+  const providerReplyMessage = formData.get("providerReplyMessage");
+  const prescriberIssueSubtype = formData.get("prescriberIssueSubtype");
+
+  if (!token) {
+    return redirectToAdminError("provider_reply_reviewed", "Your admin session expired. Sign in and try again.");
+  }
+
+  if (typeof prescriptionId !== "string") {
+    return redirectToAdminError("provider_reply_reviewed", "Provider reply details were missing.");
+  }
+
+  const normalizedPrescriptionId = prescriptionId.trim();
+  const normalizedMessage = typeof providerReplyMessage === "string" ? providerReplyMessage.trim() : "";
+  const note = normalizedMessage
+    ? `Reviewed provider secure update: ${normalizedMessage}`
+    : "Reviewed provider secure update and resumed pharmacist follow-up.";
+
+  const response = await fetch(`${appConfig.apiBaseUrl}/prescriptions/${normalizedPrescriptionId}/prescriber-resolution`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      resolution: "clarification_received" as PrescriberResolution,
+      prescriberIssueSubtype:
+        typeof prescriberIssueSubtype === "string"
+          ? (prescriberIssueSubtype.trim() || undefined) as PrescriberIssueSubtype | undefined
+          : undefined,
+      note
+    }),
+    cache: "no-store"
+  });
+
+  if (!response.ok) {
+    return redirectToAdminError(
+      "provider_reply_reviewed",
+      await readAdminActionError(response, "Unable to mark this provider reply as reviewed."),
+      { prescriptionId: normalizedPrescriptionId }
+    );
+  }
+
+  revalidatePath("/admin");
+  redirect(buildAdminSuccessHref("provider_reply_reviewed", { prescriptionId: normalizedPrescriptionId }));
+}
+
 export async function logControlTowerSupplierOutreachAttempt(formData: FormData) {
   const token = await getToken();
   const prescriptionId = formData.get("prescriptionId");

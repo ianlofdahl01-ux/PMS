@@ -68,12 +68,32 @@ export type PharmacistWorklistInsight = {
   executionBucket: "active" | "watch";
   awaitingExternalResponse: boolean;
   patientResponseNeedsReview: boolean;
+  providerResponseNeedsReview: boolean;
   reasons: string[];
 };
 
 export type PatientResponseSummary = {
   respondedAt: string;
   message: string;
+};
+
+export type ProviderResponseSummary = {
+  respondedAt: string;
+  recipientAddress: string;
+  message: string;
+  responseChannel: PrescriptionSourceMetadata["sourceChannel"];
+};
+
+export type ProviderLifecycleSummary = {
+  intakeSentAt?: string;
+  intakeSourceChannel?: PrescriptionSourceMetadata["sourceChannel"];
+  clarificationRequestedAt?: string;
+  clarificationRequestedBy?: string;
+  latestReplyReceivedAt?: string;
+  latestReplyChannel?: PrescriptionSourceMetadata["sourceChannel"];
+  latestReviewResolvedAt?: string;
+  latestReviewResolvedBy?: string;
+  latestReviewOutcome?: PrescriberResolution;
 };
 
 export type PatientResponseFollowUpSummary = {
@@ -180,6 +200,8 @@ export type PharmacistQueueItem = {
   patient: PatientProfile;
   latestHandoff?: PrescriptionHandoffSummary;
   latestPatientResponse?: PatientResponseSummary;
+  latestProviderResponse?: ProviderResponseSummary;
+  providerLifecycle?: ProviderLifecycleSummary;
   patientResponseFollowUp?: PatientResponseFollowUpSummary;
   insuranceIssueSubtype?: InsuranceIssueSubtype;
   recentPayerOutreachAttempts: PayerOutreachAttemptSummary[];
