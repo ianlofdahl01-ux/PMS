@@ -40,6 +40,7 @@ import {
   logControlTowerOutreachAttempt,
   regenerateUserInvitation,
   reassignControlTowerPrescription,
+  reviewControlTowerProviderReply,
   resolveControlTowerInsurance,
   resolveControlTowerInventory,
   resolveControlTowerPrescriber,
@@ -58,8 +59,15 @@ import {
   updateOperationalThresholdSettings,
   updateOperationalWorkflowPolicySettings
 } from "./actions";
+import {
+  formatAdminAuthHistoryAction,
+  getLatestAdminAuthHistoryEntry,
+  selectRecentAdminAuthHistory
+} from "./auth-history.mjs";
 import { formatAdminErrorMessage, formatAdminSuccessMessage } from "./feedback.mjs";
 import { selectAdminOperationsQueueSource } from "./queue-filter.mjs";
+
+type PrescriptionSourceMetadata = NonNullable<PharmacistQueueItem["prescription"]["sourceMetadata"]>;
 
 async function getToken() {
   return (await cookies()).get(pharmacistCookieName)?.value;
@@ -374,6 +382,7 @@ function isEscalationNotification(notification: NotificationRecord) {
     notification.sourceEventType === "prescription.workflow_updated" ||
     notification.sourceEventType === "prescription.escalated" ||
     notification.sourceEventType === "prescription.patient_responded" ||
+    notification.sourceEventType === "prescription.provider_responded" ||
     notification.sourceEventType === "operations.analytics_threshold"
   );
 }
@@ -394,6 +403,10 @@ function formatStatusLabel(value: string) {
 
 function formatWorkflowReason(reason?: string) {
   return reason ? reason.replaceAll("_", " ") : "none";
+}
+
+function formatSourceChannel(value?: PrescriptionSourceMetadata["sourceChannel"]) {
+  return value ? value.replaceAll("_", " ") : "unknown";
 }
 
 function formatOutreachResolution(value?: OutreachResolution) {
@@ -440,7 +453,162 @@ function formatShipmentResolution(value?: ShipmentResolution) {
   return value ? value.replaceAll("_", " ") : "none";
 }
 
+function buildPrescriptionSourceSummary(item: PharmacistQueueItem) {
+  const sourceMetadata = item.prescription.sourceMetadata;
+
+  if (!sourceMetadata) {
+    return "Source metadata not captured";
+  }
+
+  const segments = [
+    `Origin ${sourceMetadata.originatorRole}`,
+    `channel ${formatSourceChannel(sourceMetadata.sourceChannel)}`
+  ];
+
+  if (sourceMetadata.sourceLabel) {
+    segments.push(sourceMetadata.sourceLabel);
+  }
+
+  if (sourceMetadata.externalReferenceId) {
+    segments.push(`ref ${sourceMetadata.externalReferenceId}`);
+  }
+
+  return segments.join(" | ");
+}
+
+function buildProviderContactSummary(item: PharmacistQueueItem) {
+  const prescriber = item.prescription.sourceMetadata?.prescriber;
+
+  if (!prescriber) {
+    return null;
+  }
+
+  const segments = [prescriber.prescriberName];
+
+  if (prescriber.practiceName) {
+    segments.push(prescriber.practiceName);
+  }
+
+  if (prescriber.email) {
+    segments.push(prescriber.email);
+  } else if (prescriber.ehrMailbox) {
+    segments.push(prescriber.ehrMailbox);
+  }
+
+  if (prescriber.phone) {
+    segments.push(`phone ${prescriber.phone}`);
+  }
+
+  if (prescriber.fax) {
+    segments.push(`fax ${prescriber.fax}`);
+  }
+
+  if (prescriber.npi) {
+    segments.push(`NPI ${prescriber.npi}`);
+  }
+
+  return segments.join(" | ");
+}
+
+function buildProviderCoordinationStatus(item: PharmacistQueueItem) {
+  if (item.worklist.providerResponseNeedsReview) {
+    return "provider replied and needs review";
+  }
+
+  if (item.prescriberResolution?.resolution ?? item.prescription.prescriberResolution) {
+    return formatPrescriberResolution(item.prescriberResolution?.resolution ?? item.prescription.prescriberResolution);
+  }
+
+  if (item.prescription.workflowStateReason === "provider_question") {
+    return "waiting for prescriber follow-up";
+  }
+
+  if (item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype) {
+    return `tracking ${formatPrescriberSubtype(item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype)}`;
+  }
+
+  if (item.prescription.sourceMetadata?.originatorRole === "prescriber") {
+    return "provider-originated intake";
+  }
+
+  return null;
+}
+
+function buildProviderCoordinationNote(item: PharmacistQueueItem) {
+  if (item.latestProviderResponse?.message) {
+    return item.latestProviderResponse.message;
+  }
+
+  const resolutionNote = item.prescriberResolution?.note ?? item.prescription.prescriberResolutionNote;
+
+  if (resolutionNote) {
+    return resolutionNote;
+  }
+
+  if (item.prescription.workflowStateReason === "provider_question" && item.prescription.workflowStateNote) {
+    return item.prescription.workflowStateNote;
+  }
+
+  return null;
+}
+
+function buildProviderReplyReviewSummary(item: PharmacistQueueItem) {
+  if (!item.latestProviderResponse || item.worklist.providerResponseNeedsReview) {
+    return null;
+  }
+
+  const resolvedAt = item.prescriberResolution?.resolvedAt ?? item.prescription.prescriberResolvedAt;
+  const resolvedBy = item.prescriberResolution?.resolvedBy ?? item.prescription.prescriberResolvedBy;
+  const resolution = item.prescriberResolution?.resolution ?? item.prescription.prescriberResolution;
+
+  if (!resolvedAt || !resolvedBy || !resolution) {
+    return null;
+  }
+
+  if (Date.parse(resolvedAt) < Date.parse(item.latestProviderResponse.respondedAt)) {
+    return null;
+  }
+
+  return `reviewed by ${resolvedBy} on ${new Date(resolvedAt).toLocaleString()} | ${formatPrescriberResolution(resolution)}`;
+}
+
+function buildProviderNextStepLabel(item: PharmacistQueueItem) {
+  if (item.prescription.workflowStateReason === "provider_question") {
+    return "still waiting on provider-side follow-up";
+  }
+
+  switch (item.prescription.status) {
+    case "received":
+    case "under_review":
+      return "back with pharmacist review";
+    case "payment_pending":
+      return "moved into payment or coverage confirmation";
+    case "ready_for_fulfillment":
+      return "ready for fulfillment prep";
+    case "shipped":
+      return "already completed through shipment";
+  }
+}
+
+function buildLatestPrescriberOutreachSummary(item: PharmacistQueueItem) {
+  const latestAttempt = item.recentPrescriberOutreachAttempts?.[0];
+
+  if (!latestAttempt) {
+    return null;
+  }
+
+  return `${new Date(latestAttempt.attemptedAt).toLocaleString()} | ${latestAttempt.channel} | ${latestAttempt.attemptedBy}`;
+}
+
 function formatWorklistLabel(item: PharmacistQueueItem) {
+  if (item.worklist.patientResponseNeedsReview) {
+    return "Patient replied";
+  }
+
+  if (item.worklist.providerResponseNeedsReview) {
+    return "Provider replied";
+  }
+
   if (item.worklist.executionBucket === "watch") {
     return item.worklist.awaitingExternalResponse ? "Awaiting response" : "Watch queue";
   }
@@ -567,6 +735,11 @@ function buildQueueSummary(
   const overdueQueue = activeQueue.filter((item) => item.worklist.agingBucket === "overdue");
   const awaitingExternalQueue = watchQueue.filter((item) => item.worklist.awaitingExternalResponse);
   const patientReplyQueue = activeQueue.filter((item) => item.worklist.patientResponseNeedsReview);
+  const providerReplyQueue = queue.filter(
+    (item) =>
+      (item.prescription.status !== "shipped" || item.prescription.workflowStateReason === "shipment_exception") &&
+      item.worklist.providerResponseNeedsReview
+  );
   const pharmacistCounts = activeQueue.reduce<Record<string, number>>((summary, item) => {
     const owner = item.prescription.assignedPharmacistUsername;
 
@@ -603,6 +776,7 @@ function buildQueueSummary(
     unownedCount: unownedQueue.length,
     awaitingExternalCount: awaitingExternalQueue.length,
     patientReplyCount: patientReplyQueue.length,
+    providerReplyCount: providerReplyQueue.length,
     staleEscalations,
     overloadedPharmacist
   };
@@ -720,6 +894,10 @@ function matchesAdminOperationalFilter(item: PharmacistQueueItem, filter: AdminO
       return false;
     }
 
+    if (queueFilter === "provider_replies" && !item.worklist.providerResponseNeedsReview) {
+      return false;
+    }
+
     if (queueFilter === "unowned" && item.prescription.assignedPharmacistUsername) {
       return false;
     }
@@ -789,6 +967,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     .filter((entry) => entry.targetType === "settings")
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
     .slice(0, 8);
+  const authHistory = selectRecentAdminAuthHistory(auditLog);
   const operationsQueueSource: PharmacistQueueItem[] = selectAdminOperationsQueueSource(queue, adminQueueFilter);
   const operationsQueue = operationsQueueSource
     .filter((item) => matchesAdminOperationalFilter(item, adminQueueFilter))
@@ -857,6 +1036,13 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
           <p className="eyebrow">Patient Replies</p>
           <h2>{queueSummary.patientReplyCount}</h2>
           <p className="mutedCopy">Patients who answered and are ready for pharmacist follow-through now.</p>
+          <a href={buildAdminHref({ filterQueue: "patient_replies" })} className="filterChip">Open patient replies</a>
+        </article>
+        <article className="panel queueCard">
+          <p className="eyebrow">Provider Replies</p>
+          <h2>{queueSummary.providerReplyCount}</h2>
+          <p className="mutedCopy">Prescribers who answered through the secure link and now need pharmacist follow-through.</p>
+          <a href={buildAdminHref({ filterQueue: "provider_replies" })} className="filterChip">Open provider replies</a>
         </article>
         <article className="panel queueCard">
           <p className="eyebrow">Unowned Active</p>
@@ -1199,6 +1385,32 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
             </section>
           ) : null}
 
+          {authHistory.length > 0 ? (
+            <section className="panel">
+              <p className="eyebrow">Auth Activity</p>
+              <h2>Recent invite acceptance and password reset completion</h2>
+              <div className="timeline">
+                {authHistory.map((entry: AuditLogEntry) => (
+                  <article className="timelineItem" key={`auth-history-${entry.id}`}>
+                    <h2>{formatAdminAuthHistoryAction(entry.action)}</h2>
+                    <p>
+                      user: {entry.actorId} | {new Date(entry.createdAt).toLocaleString()}
+                    </p>
+                    <p className="mutedCopy">
+                      target: {entry.targetId}
+                      {entry.details.acceptedAt
+                        ? ` | accepted ${new Date(entry.details.acceptedAt).toLocaleString()}`
+                        : ""}
+                      {entry.details.completedAt
+                        ? ` | completed ${new Date(entry.details.completedAt).toLocaleString()}`
+                        : ""}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           {settingsView ? (
             <section className="panel">
               <p className="eyebrow">Family Policy Snapshot</p>
@@ -1442,7 +1654,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
       <section className="panel">
         <p className="eyebrow">Admin Inbox</p>
-        <h2>Escalations and patient response alerts</h2>
+        <h2>Escalations and reply alerts</h2>
         <form action={runEscalationSweep} className="queueForm">
           <button type="submit">Run outreach and escalation sweep</button>
         </form>
@@ -1464,7 +1676,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
           ) : (
             <article className="timelineItem">
               <h2>No admin alerts yet</h2>
-              <p>Blocked workflow transitions and patient replies will generate automatic admin notifications here.</p>
+              <p>Blocked workflow transitions plus patient and provider replies will generate automatic admin notifications here.</p>
             </article>
           )}
         </div>
@@ -1488,7 +1700,10 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         <div className="timeline">
           {operationsQueue.length > 0 ? (
             operationsQueue.map((item) => (
-                <article className="timelineItem" key={item.prescription.id}>
+                <article
+                  className={`timelineItem${item.worklist.providerResponseNeedsReview ? " unreadAlertItem" : ""}`}
+                  key={item.prescription.id}
+                >
                   <div className="worklistBadgeRow">
                     <span className={`priorityPill priority-${item.worklist.priority}`}>{formatStatusLabel(item.worklist.priority)}</span>
                     <span className={`agingPill aging-${item.worklist.agingBucket}`}>{formatStatusLabel(item.worklist.agingBucket)}</span>
@@ -1499,6 +1714,17 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                   <p>
                     {item.patient.firstName} {item.patient.lastName} | {item.prescription.medicationName}
                   </p>
+                  <p className="mutedCopy">{buildPrescriptionSourceSummary(item)}</p>
+                  <p className="mutedCopy">
+                    received{" "}
+                    {new Date(item.prescription.sourceMetadata?.receivedAt ?? item.prescription.createdAt).toLocaleString()}
+                    {item.prescription.sourceMetadata?.receivedBy
+                      ? ` | accepted by ${item.prescription.sourceMetadata.receivedBy}`
+                      : ""}
+                  </p>
+                  {buildProviderContactSummary(item) ? (
+                    <p className="mutedCopy">provider contact: {buildProviderContactSummary(item)}</p>
+                  ) : null}
                   <p className="mutedCopy">
                     owner: {item.prescription.assignedPharmacistUsername ?? "unassigned"} | stage age{" "}
                     {formatQueueAge(item.worklist.currentStageStartedAt)} | workflow{" "}
@@ -1526,6 +1752,33 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                         : ""}
                     </p>
                   ) : null}
+                  {item.latestProviderResponse ? (
+                    <div className="handoffPanel">
+                      <p className="eyebrow">Latest provider reply</p>
+                      <p className="handoffNote">{item.latestProviderResponse.message}</p>
+                      <p className="mutedCopy">
+                        received {new Date(item.latestProviderResponse.respondedAt).toLocaleString()} via{" "}
+                        {formatSourceChannel(item.latestProviderResponse.responseChannel)}
+                        {item.worklist.providerResponseNeedsReview ? " | ready for pharmacist follow-up" : ""}
+                      </p>
+                      <p className="mutedCopy">from {item.latestProviderResponse.recipientAddress}</p>
+                      {buildProviderReplyReviewSummary(item) ? (
+                        <p className="mutedCopy">{buildProviderReplyReviewSummary(item)}</p>
+                      ) : null}
+                      {item.worklist.providerResponseNeedsReview ? (
+                        <form action={reviewControlTowerProviderReply} className="queueForm">
+                          <input type="hidden" name="prescriptionId" value={item.prescription.id} />
+                          <input type="hidden" name="providerReplyMessage" value={item.latestProviderResponse.message} />
+                          <input
+                            type="hidden"
+                            name="prescriberIssueSubtype"
+                            value={item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype ?? ""}
+                          />
+                          <button type="submit" className="secondary">Mark provider reply reviewed</button>
+                        </form>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {item.outreachResolution ?? item.prescription.outreachResolution ? (
                     <p className="mutedCopy">
                       outreach outcome: {formatOutreachResolution(item.outreachResolution?.resolution ?? item.prescription.outreachResolution)} | resolved{" "}
@@ -1542,6 +1795,95 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                       ).toLocaleString()}{" "}
                       by {item.insuranceResolution?.resolvedBy ?? item.prescription.insuranceResolvedBy ?? "team"}
                     </p>
+                  ) : null}
+                  {item.prescription.sourceMetadata?.prescriber ||
+                  item.prescription.workflowStateReason === "provider_question" ||
+                  item.prescriberIssueSubtype ||
+                  item.prescription.prescriberIssueSubtype ||
+                  item.prescriberResolution ||
+                  item.prescription.prescriberResolution ||
+                  item.latestProviderResponse ||
+                  (item.recentPrescriberOutreachAttempts?.length ?? 0) > 0 ? (
+                    <div className="handoffPanel">
+                      <p className="eyebrow">Provider coordination</p>
+                      {buildProviderCoordinationStatus(item) ? (
+                        <p className="handoffNote">{buildProviderCoordinationStatus(item)}</p>
+                      ) : null}
+                      <p className="mutedCopy">
+                        prescriber subtype:{" "}
+                        {formatPrescriberSubtype(item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype)}
+                      </p>
+                      {buildLatestPrescriberOutreachSummary(item) ? (
+                        <p className="mutedCopy">latest outreach: {buildLatestPrescriberOutreachSummary(item)}</p>
+                      ) : null}
+                      {item.recentPrescriberOutreachAttempts?.[0]?.note ? (
+                        <p className="mutedCopy">{item.recentPrescriberOutreachAttempts[0].note}</p>
+                      ) : null}
+                      {item.latestProviderResponse ? (
+                        <p className="mutedCopy">
+                          latest provider reply: {new Date(item.latestProviderResponse.respondedAt).toLocaleString()} |{" "}
+                          {item.latestProviderResponse.recipientAddress}
+                        </p>
+                      ) : null}
+                      {item.providerLifecycle ? (
+                        <div className="timeline">
+                          {item.providerLifecycle.intakeSentAt ? (
+                            <article className="timelineItem">
+                              <h2>Link sent</h2>
+                              <p>
+                                {new Date(item.providerLifecycle.intakeSentAt).toLocaleString()}
+                                {item.providerLifecycle.intakeSourceChannel
+                                  ? ` | ${formatSourceChannel(item.providerLifecycle.intakeSourceChannel)}`
+                                  : ""}
+                              </p>
+                            </article>
+                          ) : null}
+                          {item.providerLifecycle.clarificationRequestedAt ? (
+                            <article className="timelineItem">
+                              <h2>Question sent</h2>
+                              <p>
+                                {new Date(item.providerLifecycle.clarificationRequestedAt).toLocaleString()}
+                                {item.providerLifecycle.clarificationRequestedBy
+                                  ? ` | ${item.providerLifecycle.clarificationRequestedBy}`
+                                  : ""}
+                              </p>
+                            </article>
+                          ) : null}
+                          {item.providerLifecycle.latestReplyReceivedAt ? (
+                            <article className="timelineItem">
+                              <h2>Provider replied</h2>
+                              <p>
+                                {new Date(item.providerLifecycle.latestReplyReceivedAt).toLocaleString()}
+                                {item.providerLifecycle.latestReplyChannel
+                                  ? ` | ${formatSourceChannel(item.providerLifecycle.latestReplyChannel)}`
+                                  : ""}
+                              </p>
+                            </article>
+                          ) : null}
+                          {item.providerLifecycle.latestReviewResolvedAt ? (
+                            <article className="timelineItem">
+                              <h2>Reply reviewed</h2>
+                              <p>
+                                {new Date(item.providerLifecycle.latestReviewResolvedAt).toLocaleString()}
+                                {item.providerLifecycle.latestReviewResolvedBy
+                                  ? ` | ${item.providerLifecycle.latestReviewResolvedBy}`
+                                  : ""}
+                                {item.providerLifecycle.latestReviewOutcome
+                                  ? ` | ${formatPrescriberResolution(item.providerLifecycle.latestReviewOutcome)}`
+                                  : ""}
+                              </p>
+                            </article>
+                          ) : null}
+                          <article className="timelineItem">
+                            <h2>Current next step</h2>
+                            <p>{buildProviderNextStepLabel(item)}</p>
+                          </article>
+                        </div>
+                      ) : null}
+                      {buildProviderCoordinationNote(item) ? (
+                        <p className="mutedCopy">{buildProviderCoordinationNote(item)}</p>
+                      ) : null}
+                    </div>
                   ) : null}
                   {item.prescriberResolution ?? item.prescription.prescriberResolution ? (
                     <p className="mutedCopy">
@@ -2361,6 +2703,16 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                   user.id,
                   "user.password_reset_requested"
                 );
+                const invitationAcceptedAudit = getLatestAdminAuthHistoryEntry(
+                  auditLog,
+                  user.id,
+                  "user.invitation_accepted"
+                );
+                const passwordResetCompletedAudit = getLatestAdminAuthHistoryEntry(
+                  auditLog,
+                  user.id,
+                  "user.password_reset_completed"
+                );
                 const invitationState = getTokenState(user.invitationExpiresAt);
                 const passwordResetState = getTokenState(user.passwordResetExpiresAt);
                 const canGeneratePasswordReset = user.status === "active" && Boolean(user.passwordConfiguredAt);
@@ -2384,6 +2736,12 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                       invite delivery: {inviteNotification?.status ?? "not sent"}
                       {inviteNotification ? ` | provider ${inviteNotification.provider}` : ""}
                     </p>
+                    <p>
+                      invite accepted:{" "}
+                      {invitationAcceptedAudit
+                        ? new Date(invitationAcceptedAudit.createdAt).toLocaleString()
+                        : "pending"}
+                    </p>
                     {user.invitationTokenPreview ? (
                       <p>
                         invite link:{" "}
@@ -2402,6 +2760,12 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                     <p>
                       reset delivery: {resetNotification?.status ?? "not sent"}
                       {resetNotification ? ` | provider ${resetNotification.provider}` : ""}
+                    </p>
+                    <p>
+                      reset completed:{" "}
+                      {passwordResetCompletedAudit
+                        ? new Date(passwordResetCompletedAudit.createdAt).toLocaleString()
+                        : "none"}
                     </p>
                     {user.passwordResetTokenPreview ? (
                       <p>

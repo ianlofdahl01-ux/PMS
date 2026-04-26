@@ -16,7 +16,9 @@
     "build": "npm run build --workspaces",
     "lint": "npm run lint --workspaces",
     "test": "npm run test --workspaces",
-    "smoke:admin-feedback": "node scripts/smoke-admin-feedback.mjs"
+    "smoke:admin-feedback": "node scripts/smoke-admin-feedback.mjs",
+    "verify:admin": "npx tsc -p apps/web/tsconfig.json --noEmit && npm run test --workspace apps/web && npm run test --workspace services/api-gateway",
+    "verify:admin-live": "npm run verify:admin && npm run smoke:admin-feedback"
   },
   "dependencies": {
     "next": "^15.3.0",

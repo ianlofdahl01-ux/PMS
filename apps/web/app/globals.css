@@ -1,13 +1,19 @@
 :root {
-  --bg: #f4efe7;
-  --surface: rgba(255, 251, 245, 0.88);
-  --card: #fff9f0;
-  --text: #1f1d1a;
-  --muted: #6d655b;
-  --accent: #0f766e;
-  --accent-strong: #115e59;
-  --border: rgba(31, 29, 26, 0.08);
-  --shadow: 0 24px 60px rgba(31, 29, 26, 0.12);
+  --bg: #edf4f8;
+  --surface: rgba(250, 253, 255, 0.9);
+  --card: #f8fbfd;
+  --text: #16202a;
+  --muted: #5f7183;
+  --accent: #1f6fb2;
+  --accent-strong: #174f80;
+  --calm: #1f8a7a;
+  --calm-strong: #166457;
+  --alert: #b7791f;
+  --alert-strong: #8a5a16;
+  --danger: #b45309;
+  --danger-strong: #9a3412;
+  --border: rgba(22, 32, 42, 0.08);
+  --shadow: 0 24px 60px rgba(22, 32, 42, 0.11);
 }
 
 * {
@@ -20,10 +26,12 @@ body {
   padding: 0;
   min-height: 100%;
   background:
-    radial-gradient(circle at top, rgba(15, 118, 110, 0.16), transparent 30%),
-    linear-gradient(180deg, #fcf7f0 0%, var(--bg) 100%);
+    radial-gradient(circle at top, rgba(31, 111, 178, 0.16), transparent 28%),
+    radial-gradient(circle at right top, rgba(31, 138, 122, 0.12), transparent 24%),
+    linear-gradient(180deg, #f8fbfd 0%, var(--bg) 100%);
   color: var(--text);
   font-family: Georgia, "Times New Roman", serif;
+  font-size: 15px;
 }
 
 a {
@@ -36,8 +44,8 @@ a {
   top: 0;
   z-index: 10;
   backdrop-filter: blur(18px);
-  background: rgba(252, 247, 240, 0.72);
-  border-bottom: 1px solid rgba(31, 29, 26, 0.08);
+  background: rgba(248, 251, 253, 0.76);
+  border-bottom: 1px solid rgba(22, 32, 42, 0.08);
 }
 
 .topnav {
@@ -46,7 +54,7 @@ a {
   display: flex;
   gap: 1rem;
   flex-wrap: wrap;
-  padding: 1rem 0;
+  padding: 0.85rem 0;
   color: var(--muted);
 }
 
@@ -59,7 +67,7 @@ textarea {
 .shell {
   width: min(1080px, calc(100% - 2rem));
   margin: 0 auto;
-  padding: 4rem 0 6rem;
+  padding: 2.5rem 0 4rem;
 }
 
 .hero,
@@ -72,19 +80,78 @@ textarea {
 }
 
 .hero {
-  padding: 3rem;
+  padding: 2.25rem;
 }
 
 .panel {
   margin-top: 2rem;
-  padding: 2rem;
+  padding: 1.5rem;
+}
+
+.statusShell {
+  width: min(1280px, calc(100% - 2rem));
+}
+
+.statusPanel {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at top right, rgba(31, 111, 178, 0.18), transparent 28%),
+    radial-gradient(circle at top left, rgba(31, 138, 122, 0.1), transparent 24%),
+    var(--surface);
+}
+
+.statusPanel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.45), transparent 35%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 30%);
+  pointer-events: none;
+}
+
+.statusPanel > * {
+  position: relative;
+  z-index: 1;
+}
+
+.intakeShell {
+  width: min(1160px, calc(100% - 2rem));
+}
+
+.intakePanel {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at top left, rgba(31, 111, 178, 0.12), transparent 24%),
+    radial-gradient(circle at right center, rgba(31, 138, 122, 0.08), transparent 22%),
+    var(--surface);
+}
+
+.intakePanel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 24%);
+  pointer-events: none;
+}
+
+.intakePanel > * {
+  position: relative;
+  z-index: 1;
+}
+
+.statusLede {
+  max-width: 56ch;
+  font-size: 1.03rem;
 }
 
 .eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.14em;
   color: var(--accent);
-  font-size: 0.8rem;
+  font-size: 0.72rem;
 }
 
 h1,
@@ -94,7 +161,7 @@ p {
 }
 
 h1 {
-  font-size: clamp(2.5rem, 7vw, 4.8rem);
+  font-size: clamp(2rem, 5.8vw, 3.8rem);
   line-height: 0.95;
   max-width: 12ch;
   margin-bottom: 1rem;
@@ -103,7 +170,7 @@ h1 {
 .lede {
   max-width: 60ch;
   color: var(--muted);
-  font-size: 1.1rem;
+  font-size: 1rem;
 }
 
 .actions {
@@ -120,7 +187,7 @@ button {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  padding: 0.9rem 1.4rem;
+  padding: 0.72rem 1.15rem;
   border: none;
   cursor: pointer;
 }
@@ -134,7 +201,7 @@ button {
 .secondary {
   background: transparent;
   color: var(--accent-strong);
-  border: 1px solid rgba(17, 94, 89, 0.25);
+  border: 1px solid rgba(31, 111, 178, 0.25);
 }
 
 .statusList,
@@ -150,7 +217,7 @@ button {
 .timelineItem {
   background: var(--card);
   border-radius: 18px;
-  padding: 1rem 1.2rem;
+  padding: 0.85rem 1rem;
   border: 1px solid var(--border);
 }
 
@@ -165,17 +232,17 @@ button {
 
 .milestoneCard {
   border-radius: 16px;
-  padding: 1rem 1.1rem;
+  padding: 0.85rem 0.95rem;
   border: 1px solid var(--border);
 }
 
 .milestone-complete {
-  background: rgba(15, 118, 110, 0.1);
+  background: rgba(31, 138, 122, 0.1);
 }
 
 .milestone-current {
-  background: rgba(17, 94, 89, 0.14);
-  border-color: rgba(17, 94, 89, 0.22);
+  background: rgba(31, 111, 178, 0.14);
+  border-color: rgba(31, 111, 178, 0.22);
 }
 
 .milestone-upcoming {
@@ -196,16 +263,16 @@ button {
 
 .criticalQueueCard {
   background:
-    linear-gradient(160deg, rgba(180, 83, 9, 0.12), rgba(255, 249, 240, 0.94)),
+    linear-gradient(160deg, rgba(180, 121, 31, 0.14), rgba(250, 253, 255, 0.94)),
     var(--surface);
-  border-color: rgba(180, 83, 9, 0.22);
+  border-color: rgba(180, 121, 31, 0.24);
 }
 
 .overdueQueueCard {
   background:
-    linear-gradient(160deg, rgba(154, 52, 18, 0.1), rgba(255, 249, 240, 0.94)),
+    linear-gradient(160deg, rgba(180, 83, 9, 0.1), rgba(250, 253, 255, 0.94)),
     var(--surface);
-  border-color: rgba(154, 52, 18, 0.22);
+  border-color: rgba(180, 83, 9, 0.22);
 }
 
 .queueForm {
@@ -219,7 +286,7 @@ button {
   width: 100%;
   border-radius: 14px;
   border: 1px solid rgba(31, 29, 26, 0.12);
-  padding: 0.9rem 1rem;
+  padding: 0.72rem 0.85rem;
   background: rgba(255, 255, 255, 0.9);
   margin-top: 0.45rem;
 }
@@ -268,10 +335,11 @@ button {
 
 .filterChip {
   border-radius: 999px;
-  padding: 0.6rem 0.95rem;
-  border: 1px solid rgba(17, 94, 89, 0.2);
+  padding: 0.48rem 0.78rem;
+  border: 1px solid rgba(31, 111, 178, 0.2);
   color: var(--accent-strong);
   background: rgba(255, 255, 255, 0.55);
+  font-size: 0.92rem;
 }
 
 .activeChip {
@@ -283,26 +351,27 @@ button {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid rgba(17, 94, 89, 0.18);
+  padding: 0.34rem 0.68rem;
+  border: 1px solid rgba(31, 111, 178, 0.18);
   background: rgba(255, 255, 255, 0.72);
   color: var(--accent-strong);
-  font-size: 0.92rem;
+  font-size: 0.85rem;
 }
 
 .alertBadgeActive {
-  background: rgba(15, 118, 110, 0.12);
-  border-color: rgba(15, 118, 110, 0.32);
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.08);
+  background: rgba(31, 111, 178, 0.12);
+  border-color: rgba(31, 111, 178, 0.3);
+  box-shadow: 0 0 0 2px rgba(31, 111, 178, 0.08);
 }
 
 .statusBadge {
   display: inline-flex;
   width: fit-content;
-  padding: 0.45rem 0.8rem;
+  padding: 0.35rem 0.65rem;
   border-radius: 999px;
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(31, 111, 178, 0.12);
   color: var(--accent-strong);
+  font-size: 0.88rem;
 }
 
 .worklistBadgeRow {
@@ -318,30 +387,30 @@ button {
   display: inline-flex;
   width: fit-content;
   border-radius: 999px;
-  padding: 0.45rem 0.8rem;
-  font-size: 0.92rem;
+  padding: 0.35rem 0.68rem;
+  font-size: 0.84rem;
   border: 1px solid transparent;
 }
 
 .priority-critical,
 .aging-overdue {
-  background: rgba(154, 52, 18, 0.12);
-  color: #9a3412;
-  border-color: rgba(154, 52, 18, 0.2);
+  background: rgba(180, 83, 9, 0.12);
+  color: var(--danger-strong);
+  border-color: rgba(180, 83, 9, 0.2);
 }
 
 .priority-high,
 .aging-due_soon {
-  background: rgba(180, 83, 9, 0.12);
-  color: #b45309;
-  border-color: rgba(180, 83, 9, 0.2);
+  background: rgba(180, 121, 31, 0.12);
+  color: var(--alert-strong);
+  border-color: rgba(180, 121, 31, 0.2);
 }
 
 .priority-medium,
 .aging-on_track {
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(31, 111, 178, 0.12);
   color: var(--accent-strong);
-  border-color: rgba(15, 118, 110, 0.18);
+  border-color: rgba(31, 111, 178, 0.18);
 }
 
 .priority-low {
@@ -351,60 +420,83 @@ button {
 }
 
 .execution-active {
-  background: rgba(15, 118, 110, 0.08);
-  color: var(--accent-strong);
-  border-color: rgba(15, 118, 110, 0.16);
+  background: rgba(31, 138, 122, 0.1);
+  color: var(--calm-strong);
+  border-color: rgba(31, 138, 122, 0.16);
 }
 
 .execution-watch {
-  background: rgba(180, 83, 9, 0.1);
-  color: #b45309;
-  border-color: rgba(180, 83, 9, 0.18);
-}
-
-.handoffHeader {
-  display: flex;
-  gap: 1rem;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
+  background: rgba(180, 121, 31, 0.1);
+  color: var(--alert-strong);
+  border-color: rgba(180, 121, 31, 0.18);
 }
 
 .handoffPanel {
   display: grid;
   gap: 0.65rem;
-  padding: 1rem;
+  padding: 0.9rem;
   border-radius: 18px;
-  background: rgba(15, 118, 110, 0.08);
-  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: rgba(31, 111, 178, 0.08);
+  border: 1px solid rgba(31, 111, 178, 0.18);
 }
 
 .worklistPanel {
   display: grid;
   gap: 0.45rem;
-  padding: 1rem;
+  padding: 0.9rem;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(31, 29, 26, 0.08);
+  border: 1px solid rgba(22, 32, 42, 0.08);
 }
 
 .handoffItem {
   background:
-    linear-gradient(135deg, rgba(15, 118, 110, 0.1), rgba(255, 255, 255, 0.82)),
+    linear-gradient(135deg, rgba(31, 111, 178, 0.1), rgba(255, 255, 255, 0.82)),
     var(--card);
 }
 
 .handoffAlertItem {
   background:
-    linear-gradient(150deg, rgba(17, 94, 89, 0.12), rgba(255, 255, 255, 0.9)),
+    linear-gradient(150deg, rgba(31, 138, 122, 0.12), rgba(255, 255, 255, 0.9)),
     var(--card);
 }
 
 .unreadAlertItem {
-  border-color: rgba(17, 94, 89, 0.22);
+  border-color: rgba(31, 111, 178, 0.24);
   box-shadow:
-    0 0 0 2px rgba(15, 118, 110, 0.08),
-    0 18px 40px rgba(17, 94, 89, 0.08);
+    0 0 0 2px rgba(31, 111, 178, 0.08),
+    0 18px 40px rgba(31, 111, 178, 0.08);
+}
+
+.actionRequiredItem {
+  background:
+    linear-gradient(155deg, rgba(180, 121, 31, 0.16), rgba(250, 253, 255, 0.96)),
+    var(--card);
+  border-color: rgba(180, 121, 31, 0.28);
+  box-shadow:
+    0 0 0 3px rgba(180, 121, 31, 0.1),
+    0 22px 44px rgba(180, 121, 31, 0.12);
+}
+
+.chapterSummaryLine {
+  margin: 0.5rem 0;
+  padding: 0.65rem 0.78rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(22, 32, 42, 0.08);
+}
+
+.actionSummaryLine {
+  background: rgba(180, 121, 31, 0.08);
+  border-color: rgba(180, 121, 31, 0.14);
+}
+
+.actionCardLinkRow {
+  margin-bottom: 0.25rem;
+}
+
+.actionCardLinkRow a {
+  font-weight: 600;
 }
 
 .readAlertItem {
@@ -413,17 +505,17 @@ button {
 
 .handoffMetricCard {
   background:
-    linear-gradient(160deg, rgba(15, 118, 110, 0.12), rgba(255, 249, 240, 0.92)),
+    linear-gradient(160deg, rgba(31, 111, 178, 0.12), rgba(250, 253, 255, 0.92)),
     var(--surface);
-  border-color: rgba(17, 94, 89, 0.18);
+  border-color: rgba(31, 111, 178, 0.18);
 }
 
 .handoffSummaryBar {
   margin-bottom: 1rem;
-  padding: 1rem 1.1rem;
+  padding: 0.82rem 0.95rem;
   border-radius: 16px;
-  background: rgba(15, 118, 110, 0.08);
-  border: 1px solid rgba(15, 118, 110, 0.16);
+  background: rgba(31, 111, 178, 0.08);
+  border: 1px solid rgba(31, 111, 178, 0.16);
 }
 
 .alertActions {
@@ -437,20 +529,20 @@ button {
 }
 
 .spotlightCard {
-  border-color: rgba(17, 94, 89, 0.28);
+  border-color: rgba(31, 111, 178, 0.28);
   box-shadow:
-    0 0 0 3px rgba(15, 118, 110, 0.08),
+    0 0 0 3px rgba(31, 111, 178, 0.08),
     var(--shadow);
 }
 
 .handoffNote {
   margin: 0;
-  padding: 1rem 1.1rem;
+  padding: 0.85rem 0.95rem;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.9);
   border-left: 4px solid var(--accent);
-  font-size: 1.02rem;
-  line-height: 1.55;
+  font-size: 0.96rem;
+  line-height: 1.45;
 }
 
 .mutedCopy {
@@ -459,47 +551,201 @@ button {
 
 .successCopy {
   margin-top: 1rem;
-  padding: 0.9rem 1rem;
+  padding: 0.75rem 0.9rem;
   border-radius: 16px;
-  background: rgba(15, 118, 110, 0.12);
-  border: 1px solid rgba(15, 118, 110, 0.18);
-  color: var(--accent-strong);
+  background: rgba(31, 138, 122, 0.12);
+  border: 1px solid rgba(31, 138, 122, 0.18);
+  color: var(--calm-strong);
 }
 
 .errorCopy {
   margin-top: 1rem;
-  padding: 0.9rem 1rem;
+  padding: 0.75rem 0.9rem;
   border-radius: 16px;
-  background: rgba(180, 83, 9, 0.12);
-  border: 1px solid rgba(180, 83, 9, 0.18);
-  color: #9a3412;
+  background: rgba(180, 121, 31, 0.14);
+  border: 1px solid rgba(180, 121, 31, 0.18);
+  color: var(--alert-strong);
 }
 
 .notesBlock {
-  padding: 1rem;
+  padding: 0.85rem;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.62);
   border: 1px solid var(--border);
 }
 
-.form {
+.intakeForm {
+  margin-top: 1.4rem;
+  gap: 1rem;
+}
+
+.intakeSection {
   display: grid;
   gap: 1rem;
+  padding: 1.1rem 1.15rem;
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(248, 251, 253, 0.84)),
+    var(--card);
+  border: 1px solid rgba(22, 32, 42, 0.08);
+}
+
+.intakeSectionHeader {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.intakeSectionHeader h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.intakeSectionHeader p {
+  margin-bottom: 0;
+}
+
+.intakeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1rem;
+}
+
+.intakeFullWidth {
+  grid-column: 1 / -1;
+}
+
+.intakeFieldset {
+  margin: 0;
+  padding: 1rem;
+  border-radius: 18px;
+  border: 1px solid rgba(31, 111, 178, 0.14);
+  background: rgba(31, 111, 178, 0.05);
+}
+
+.intakeFieldset legend {
+  padding: 0 0.45rem;
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.intakeToggleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.intakeToggle {
+  display: flex !important;
+  align-items: center;
+  gap: 0.65rem !important;
+  padding: 0.8rem 0.9rem;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(22, 32, 42, 0.08);
+  color: var(--text) !important;
+}
+
+.intakeToggle input {
+  width: auto !important;
+  margin: 0;
+}
+
+.intakeSubmitRow {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 0.25rem;
+}
+
+.form {
+  display: grid;
+  gap: 0.8rem;
 }
 
 .form label {
   display: grid;
-  gap: 0.45rem;
+  gap: 0.35rem;
   color: var(--muted);
 }
 
 .form input,
-.form textarea {
+.form textarea,
+.form select {
   width: 100%;
   border-radius: 14px;
-  border: 1px solid rgba(31, 29, 26, 0.12);
-  padding: 0.9rem 1rem;
-  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(22, 32, 42, 0.12);
+  padding: 0.72rem 0.85rem;
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.handoffHeader {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.statusGrid {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.statusHeroCard {
+  grid-column: span 7;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(255, 248, 239, 0.88)),
+    var(--card);
+  min-height: 100%;
+}
+
+.statusSpotlightCard {
+  grid-column: span 5;
+}
+
+.statusSupportCard {
+  grid-column: span 4;
+}
+
+.statusDetailCard {
+  grid-column: span 3;
+  background: rgba(255, 255, 255, 0.76);
+}
+
+.statusWideCard {
+  grid-column: 1 / -1;
+}
+
+.statusHighlightCard {
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.96), rgba(248, 243, 234, 0.88)),
+    var(--card);
+}
+
+.statusChapterCard {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(252, 247, 240, 0.86)),
+    var(--card);
+}
+
+.statusHighlightsGrid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.statusWideCard > h2,
+.statusHeroCard > h2,
+.statusSpotlightCard > h2 {
+  margin-bottom: 0.5rem;
+}
+
+.statusDetailCard > h2 {
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+}
+
+.statusDetailCard > p:first-of-type {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--accent-strong);
 }
 
 @media (max-width: 720px) {
@@ -515,5 +761,38 @@ button {
   h1 {
     max-width: none;
     line-height: 1;
+  }
+
+  .intakeGrid,
+  .intakeToggleGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 980px) {
+  .statusGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .statusHeroCard,
+  .statusSpotlightCard,
+  .statusSupportCard,
+  .statusDetailCard,
+  .statusWideCard {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 720px) {
+  .statusGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .statusHeroCard,
+  .statusSpotlightCard,
+  .statusSupportCard,
+  .statusDetailCard,
+  .statusWideCard {
+    grid-column: auto;
   }
 }

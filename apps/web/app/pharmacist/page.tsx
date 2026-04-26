@@ -48,8 +48,11 @@ import {
   resolveInventoryAction,
   resolveShipmentAction,
   resolvePrescriberAction,
+  reviewProviderReplyAction,
   resolveSchedulingFulfillmentAction,
   resolveOutreachAction,
+  reviewRefillRequestAction,
+  updateShipmentProgressAction,
   unassignPrescription
 } from "./actions";
 import { PharmacistLoginForm } from "./login-form";
@@ -69,7 +72,8 @@ type WorklistView =
   | "watch"
   | "awaiting_external"
   | "in_progress"
-  | "patient_replies";
+  | "patient_replies"
+  | "provider_replies";
 type DashboardQuery = {
   status?: PrescriptionStatus;
   ownerView: OwnerView;
@@ -80,6 +84,7 @@ type DashboardQuery = {
   historyTarget?: string;
   notesOnly: boolean;
 };
+type PrescriptionSourceMetadata = NonNullable<PharmacistQueueItem["prescription"]["sourceMetadata"]>;
 
 const outreachChannelOptions = ["phone", "sms", "email", "portal", "other"] as const;
 const outreachResolutionOptions: Array<{ value: OutreachResolution; label: string }> = [
@@ -201,6 +206,21 @@ const operationalExceptionFamilyCards: Array<{ family: OperationalExceptionFamil
   { family: "outreach", label: "Outreach" },
   { family: "patient_response", label: "Patient response" }
 ];
+
+function buildPatientAskPlaceholder(kind: "insurance" | "prescriber" | "inventory" | "scheduling" | "shipment") {
+  switch (kind) {
+    case "insurance":
+      return "Example: Ask the patient to confirm updated insurance member ID, BIN, PCN, or other coverage details.";
+    case "prescriber":
+      return "Example: Ask the patient to contact their prescriber about the refill approval or clarification request.";
+    case "inventory":
+      return "Example: Ask the patient whether they prefer a partial fill or an alternate stocked option.";
+    case "scheduling":
+      return "Example: Ask the patient to confirm the delivery window, pickup time, address, or signature plan.";
+    case "shipment":
+      return "Example: Ask the patient for gate code, drop-off instructions, or signature availability.";
+  }
+}
 
 async function getToken() {
   return (await cookies()).get(pharmacistCookieName)?.value;
@@ -357,14 +377,21 @@ function isPatientFacingNotification(notification: NotificationRecord) {
 function isOperationalAlert(notification: NotificationRecord) {
   return (
     notification.sourceEventType === "prescription.reassigned" ||
-    notification.sourceEventType === "prescription.patient_responded"
+    notification.sourceEventType === "prescription.patient_responded" ||
+    notification.sourceEventType === "prescription.provider_responded"
   );
 }
 
 function formatOperationalAlertLabel(notification: NotificationRecord) {
-  return notification.sourceEventType === "prescription.patient_responded"
-    ? "Patient reply"
-    : "Shift-change alert";
+  if (notification.sourceEventType === "prescription.patient_responded") {
+    return "Patient reply";
+  }
+
+  if (notification.sourceEventType === "prescription.provider_responded") {
+    return "Provider reply";
+  }
+
+  return "Shift-change alert";
 }
 
 function getPatientTimelineTimestamp(notification: NotificationRecord) {
@@ -399,6 +426,161 @@ function formatWorkflowStateLabel(workflowState: PrescriptionWorkflowState) {
 
 function formatWorkflowReasonLabel(reason?: PrescriptionWorkflowReason) {
   return reason ? reason.replaceAll("_", " ") : "none";
+}
+
+function formatSourceChannelLabel(channel?: PrescriptionSourceMetadata["sourceChannel"]) {
+  return channel ? channel.replaceAll("_", " ") : "unknown";
+}
+
+function buildPrescriptionSourceSummary(item: PharmacistQueueItem) {
+  const sourceMetadata = item.prescription.sourceMetadata;
+
+  if (!sourceMetadata) {
+    return "Source metadata not captured";
+  }
+
+  const segments = [
+    `Origin ${sourceMetadata.originatorRole}`,
+    `channel ${formatSourceChannelLabel(sourceMetadata.sourceChannel)}`
+  ];
+
+  if (sourceMetadata.sourceLabel) {
+    segments.push(sourceMetadata.sourceLabel);
+  }
+
+  if (sourceMetadata.externalReferenceId) {
+    segments.push(`ref ${sourceMetadata.externalReferenceId}`);
+  }
+
+  return segments.join(" | ");
+}
+
+function buildProviderContactSummary(item: PharmacistQueueItem) {
+  const prescriber = item.prescription.sourceMetadata?.prescriber;
+
+  if (!prescriber) {
+    return null;
+  }
+
+  const segments = [prescriber.prescriberName];
+
+  if (prescriber.practiceName) {
+    segments.push(prescriber.practiceName);
+  }
+
+  if (prescriber.email) {
+    segments.push(prescriber.email);
+  } else if (prescriber.ehrMailbox) {
+    segments.push(prescriber.ehrMailbox);
+  }
+
+  if (prescriber.phone) {
+    segments.push(`phone ${prescriber.phone}`);
+  }
+
+  if (prescriber.fax) {
+    segments.push(`fax ${prescriber.fax}`);
+  }
+
+  if (prescriber.npi) {
+    segments.push(`NPI ${prescriber.npi}`);
+  }
+
+  return segments.join(" | ");
+}
+
+function buildProviderCoordinationStatus(item: PharmacistQueueItem) {
+  if (item.worklist.providerResponseNeedsReview) {
+    return "provider replied and needs review";
+  }
+
+  if (item.prescriberResolution?.resolution ?? item.prescription.prescriberResolution) {
+    return formatPrescriberResolutionLabel(
+      item.prescriberResolution?.resolution ?? item.prescription.prescriberResolution
+    );
+  }
+
+  if (item.prescription.workflowStateReason === "provider_question") {
+    return "waiting for prescriber follow-up";
+  }
+
+  if (item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype) {
+    return `tracking ${formatPrescriberSubtypeLabel(
+      item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype
+    )}`;
+  }
+
+  if (item.prescription.sourceMetadata?.originatorRole === "prescriber") {
+    return "provider-originated intake";
+  }
+
+  return null;
+}
+
+function buildProviderCoordinationNote(item: PharmacistQueueItem) {
+  if (item.latestProviderResponse?.message) {
+    return item.latestProviderResponse.message;
+  }
+
+  const resolutionNote = item.prescriberResolution?.note ?? item.prescription.prescriberResolutionNote;
+
+  if (resolutionNote) {
+    return resolutionNote;
+  }
+
+  if (item.prescription.workflowStateReason === "provider_question" && item.prescription.workflowStateNote) {
+    return item.prescription.workflowStateNote;
+  }
+
+  return null;
+}
+
+function buildProviderReplyReviewSummary(item: PharmacistQueueItem) {
+  if (!item.latestProviderResponse || item.worklist.providerResponseNeedsReview) {
+    return null;
+  }
+
+  const resolvedAt = item.prescriberResolution?.resolvedAt ?? item.prescription.prescriberResolvedAt;
+  const resolvedBy = item.prescriberResolution?.resolvedBy ?? item.prescription.prescriberResolvedBy;
+  const resolution = item.prescriberResolution?.resolution ?? item.prescription.prescriberResolution;
+
+  if (!resolvedAt || !resolvedBy || !resolution) {
+    return null;
+  }
+
+  if (Date.parse(resolvedAt) < Date.parse(item.latestProviderResponse.respondedAt)) {
+    return null;
+  }
+
+  return `Reviewed by ${resolvedBy} on ${formatDateTime(resolvedAt)} | ${formatPrescriberResolutionLabel(resolution)}`;
+}
+
+function buildProviderNextStepLabel(item: PharmacistQueueItem) {
+  if (item.prescription.workflowStateReason === "provider_question") {
+    return "Still waiting on provider-side follow-up";
+  }
+
+  switch (item.prescription.status) {
+    case "received":
+    case "under_review":
+      return "Back with pharmacist review";
+    case "payment_pending":
+      return "Moved into payment or coverage confirmation";
+    case "ready_for_fulfillment":
+      return "Ready for fulfillment prep";
+    case "shipped":
+      return "Already completed through shipment";
+  }
+}
+
+function buildLatestPrescriberOutreachSummary(item: PharmacistQueueItem) {
+  const latestAttempt = item.recentPrescriberOutreachAttempts?.[0];
+
+  if (!latestAttempt) {
+    return null;
+  }
+
+  return `${formatDateTime(latestAttempt.attemptedAt)} | ${latestAttempt.channel} | ${latestAttempt.attemptedBy}`;
 }
 
 function formatOutreachResolutionLabel(resolution?: OutreachResolution) {
@@ -443,6 +625,10 @@ function formatShipmentIssueSubtypeLabel(subtype?: ShipmentIssueSubtype) {
 
 function formatShipmentResolutionLabel(resolution?: ShipmentResolution) {
   return resolution ? resolution.replaceAll("_", " ") : "none";
+}
+
+function formatShipmentProgressLabel(progress?: PharmacistQueueItem["prescription"]["shipmentProgress"]) {
+  return progress ? progress.replaceAll("_", " ") : "none";
 }
 
 function formatPriorityLabel(priority: PharmacistWorklistInsight["priority"]) {
@@ -552,6 +738,10 @@ function formatExecutionBucketLabel(worklist: PharmacistWorklistInsight) {
     return "Patient replied";
   }
 
+  if (worklist.providerResponseNeedsReview) {
+    return "Provider replied";
+  }
+
   if (worklist.executionBucket === "watch") {
     return worklist.awaitingExternalResponse ? "Awaiting response" : "Watch queue";
   }
@@ -588,6 +778,11 @@ function buildQueueSummary(queue: PharmacistQueueItem[]) {
   const pausedCount = watchQueue.filter((item) => item.prescription.workflowState === "paused").length;
   const awaitingExternalCount = watchQueue.filter((item) => item.worklist.awaitingExternalResponse).length;
   const patientReplyCount = activeQueue.filter((item) => item.worklist.patientResponseNeedsReview).length;
+  const providerReplyCount = queue.filter(
+    (item) =>
+      (item.prescription.status !== "shipped" || item.prescription.workflowStateReason === "shipment_exception") &&
+      item.worklist.providerResponseNeedsReview
+  ).length;
   const topPriority = [...activeQueue].sort((left, right) => right.worklist.priorityScore - left.worklist.priorityScore)[0];
 
   return {
@@ -604,6 +799,7 @@ function buildQueueSummary(queue: PharmacistQueueItem[]) {
     pausedCount,
     awaitingExternalCount,
     patientReplyCount,
+    providerReplyCount,
     oldestActive,
     topPriority
   };
@@ -735,6 +931,10 @@ function getQueueCardClassName(item: PharmacistQueueItem, updatedPrescriptionId?
     classes.push("spotlightCard");
   }
 
+  if (item.worklist.providerResponseNeedsReview) {
+    classes.push("unreadAlertItem");
+  }
+
   return classes.join(" ");
 }
 
@@ -809,6 +1009,10 @@ function matchesQueueDashboardFilters(
 
   if (filters.worklistView === "patient_replies") {
     return item.worklist.patientResponseNeedsReview;
+  }
+
+  if (filters.worklistView === "provider_replies") {
+    return item.worklist.providerResponseNeedsReview;
   }
 
   return true;
@@ -1169,6 +1373,12 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
             Patient replies
           </a>
           <a
+            href={buildPharmacistHref(dashboardQuery, { worklistView: "provider_replies" })}
+            className={worklistView === "provider_replies" ? "filterChip activeChip" : "filterChip"}
+          >
+            Provider replies
+          </a>
+          <a
             href={buildPharmacistHref(dashboardQuery, { worklistView: "watch" })}
             className={worklistView === "watch" ? "filterChip activeChip" : "filterChip"}
           >
@@ -1314,6 +1524,11 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
             <p className="mutedCopy">Patients who already answered the team and are ready to move forward again.</p>
           </article>
           <article className="panel queueCard">
+            <p className="eyebrow">Provider Replies</p>
+            <h2>{queueSummary.providerReplyCount}</h2>
+            <p className="mutedCopy">Prescribers who sent a secure update back and now need pharmacist review.</p>
+          </article>
+          <article className="panel queueCard">
             <p className="eyebrow">Assigned To Me</p>
             <h2>{mineCount}</h2>
             <p className="mutedCopy">Prescriptions currently owned by your account.</p>
@@ -1368,7 +1583,7 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
             <p className="eyebrow">Attention Horizon</p>
             <h2>{queueSummary.highPriorityCount}</h2>
             <p className="mutedCopy">
-              High and critical prescriptions at the front of the operational worklist, including fresh patient replies that can resume immediately.
+              High and critical prescriptions at the front of the operational worklist, including fresh patient and provider replies that can resume immediately.
               {queueSummary.oldestActive
                 ? ` Oldest active item: ${queueSummary.oldestActive.prescription.id} (${formatQueueAge(queueSummary.oldestActive.prescription.createdAt)} old).`
                 : " No aging items right now."}
@@ -1631,6 +1846,30 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
               <p className="mutedCopy">
                 Qty {item.prescription.quantity} | DOB {item.patient.dateOfBirth} | {item.patient.email}
               </p>
+              <p className="mutedCopy">
+                Insurance {item.patient.insurancePayerName} | member {item.patient.insuranceMemberId}
+                {item.patient.insuranceGroupNumber ? ` | group ${item.patient.insuranceGroupNumber}` : ""}
+              </p>
+              <p className="mutedCopy">
+                Notifications: email {item.patient.notificationPreferences.emailEnabled ? "on" : "off"} | sms{" "}
+                {item.patient.notificationPreferences.smsEnabled ? "on" : "off"}
+              </p>
+              <div className="handoffPanel">
+                <p className="eyebrow">Prescription source</p>
+                <p className="mutedCopy">{buildPrescriptionSourceSummary(item)}</p>
+                <p className="mutedCopy">
+                  Received{" "}
+                  {formatDateTime(
+                    item.prescription.sourceMetadata?.receivedAt ?? item.prescription.createdAt
+                  )}
+                  {item.prescription.sourceMetadata?.receivedBy
+                    ? ` | accepted by ${item.prescription.sourceMetadata.receivedBy}`
+                    : ""}
+                </p>
+                {buildProviderContactSummary(item) ? (
+                  <p className="mutedCopy">Provider contact: {buildProviderContactSummary(item)}</p>
+                ) : null}
+              </div>
               <div className="worklistPanel">
                 <p className="eyebrow">Operational priority</p>
                 <p className="mutedCopy">
@@ -1683,6 +1922,33 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                   </p>
                 </div>
               ) : null}
+              {item.latestProviderResponse ? (
+                <div className="handoffPanel">
+                  <p className="eyebrow">Latest provider reply</p>
+                  <p className="handoffNote">{item.latestProviderResponse.message}</p>
+                  <p className="mutedCopy">
+                    Received {formatDateTime(item.latestProviderResponse.respondedAt)} via{" "}
+                    {formatSourceChannelLabel(item.latestProviderResponse.responseChannel)}
+                    {item.worklist.providerResponseNeedsReview ? " | ready for pharmacist follow-up" : ""}
+                  </p>
+                  <p className="mutedCopy">From {item.latestProviderResponse.recipientAddress}</p>
+                  {buildProviderReplyReviewSummary(item) ? (
+                    <p className="mutedCopy">{buildProviderReplyReviewSummary(item)}</p>
+                  ) : null}
+                  {item.worklist.providerResponseNeedsReview ? (
+                    <form action={reviewProviderReplyAction} className="queueForm">
+                      <input type="hidden" name="prescriptionId" value={item.prescription.id} />
+                      <input type="hidden" name="providerReplyMessage" value={item.latestProviderResponse.message} />
+                      <input
+                        type="hidden"
+                        name="prescriberIssueSubtype"
+                        value={item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype ?? ""}
+                      />
+                      <button type="submit" className="secondary">Mark provider reply reviewed</button>
+                    </form>
+                  ) : null}
+                </div>
+              ) : null}
               {item.patientResponseFollowUp ? (
                 <div className="handoffPanel">
                   <p className="eyebrow">Patient outreach</p>
@@ -1697,6 +1963,25 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                         ? `Next reminder ${formatDateTime(item.patientResponseFollowUp.nextReminderAt)}`
                         : "No further automatic reminder scheduled"}
                   </p>
+                </div>
+              ) : null}
+              {item.prescription.refillRequestStatus ? (
+                <div className="handoffPanel">
+                  <p className="eyebrow">Refill request</p>
+                  <p className="handoffNote">
+                    {item.prescription.refillRequestStatus === "requested"
+                      ? `Requested qty ${item.prescription.refillRequestedQuantity ?? item.prescription.quantity}`
+                      : `Reviewed refill request for qty ${item.prescription.refillRequestedQuantity ?? item.prescription.quantity}`}
+                  </p>
+                  <p className="mutedCopy">
+                    Requested {formatDateTime(item.prescription.refillRequestedAt ?? item.prescription.createdAt)}
+                    {item.prescription.refillReviewedAt
+                      ? ` | reviewed ${formatDateTime(item.prescription.refillReviewedAt)} by ${item.prescription.refillReviewedBy ?? "team"}`
+                      : " | waiting for pharmacist review"}
+                  </p>
+                  {item.prescription.refillRequestNote ? (
+                    <p className="mutedCopy">{item.prescription.refillRequestNote}</p>
+                  ) : null}
                 </div>
               ) : null}
               {item.outreachResolution ?? item.prescription.outreachResolution ? (
@@ -1735,6 +2020,99 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                     <p className="mutedCopy">
                       {item.insuranceResolution?.note ?? item.prescription.insuranceResolutionNote}
                     </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {item.prescription.sourceMetadata?.prescriber ||
+              item.prescription.workflowStateReason === "provider_question" ||
+              item.prescriberIssueSubtype ||
+              item.prescription.prescriberIssueSubtype ||
+              item.prescriberResolution ||
+              item.prescription.prescriberResolution ||
+              item.latestProviderResponse ||
+              (item.recentPrescriberOutreachAttempts?.length ?? 0) > 0 ? (
+                <div className="handoffPanel">
+                  <p className="eyebrow">Provider coordination</p>
+                  {buildProviderCoordinationStatus(item) ? (
+                    <p className="handoffNote">{buildProviderCoordinationStatus(item)}</p>
+                  ) : null}
+                  <p className="mutedCopy">
+                    Prescriber subtype:{" "}
+                    {formatPrescriberSubtypeLabel(
+                      item.prescriberIssueSubtype ?? item.prescription.prescriberIssueSubtype
+                    )}
+                  </p>
+                  {buildLatestPrescriberOutreachSummary(item) ? (
+                    <p className="mutedCopy">
+                      Latest outreach: {buildLatestPrescriberOutreachSummary(item)}
+                    </p>
+                  ) : null}
+                  {item.recentPrescriberOutreachAttempts?.[0]?.note ? (
+                    <p className="mutedCopy">{item.recentPrescriberOutreachAttempts[0].note}</p>
+                  ) : null}
+                  {item.latestProviderResponse ? (
+                    <p className="mutedCopy">
+                      Latest provider reply: {formatDateTime(item.latestProviderResponse.respondedAt)} |{" "}
+                      {item.latestProviderResponse.recipientAddress}
+                    </p>
+                  ) : null}
+                  {item.providerLifecycle ? (
+                    <div className="timeline">
+                      {item.providerLifecycle.intakeSentAt ? (
+                        <article className="timelineItem">
+                          <h2>Link sent</h2>
+                          <p>
+                            {formatDateTime(item.providerLifecycle.intakeSentAt)}
+                            {item.providerLifecycle.intakeSourceChannel
+                              ? ` | ${formatSourceChannelLabel(item.providerLifecycle.intakeSourceChannel)}`
+                              : ""}
+                          </p>
+                        </article>
+                      ) : null}
+                      {item.providerLifecycle.clarificationRequestedAt ? (
+                        <article className="timelineItem">
+                          <h2>Question sent</h2>
+                          <p>
+                            {formatDateTime(item.providerLifecycle.clarificationRequestedAt)}
+                            {item.providerLifecycle.clarificationRequestedBy
+                              ? ` | ${item.providerLifecycle.clarificationRequestedBy}`
+                              : ""}
+                          </p>
+                        </article>
+                      ) : null}
+                      {item.providerLifecycle.latestReplyReceivedAt ? (
+                        <article className="timelineItem">
+                          <h2>Provider replied</h2>
+                          <p>
+                            {formatDateTime(item.providerLifecycle.latestReplyReceivedAt)}
+                            {item.providerLifecycle.latestReplyChannel
+                              ? ` | ${formatSourceChannelLabel(item.providerLifecycle.latestReplyChannel)}`
+                              : ""}
+                          </p>
+                        </article>
+                      ) : null}
+                      {item.providerLifecycle.latestReviewResolvedAt ? (
+                        <article className="timelineItem">
+                          <h2>Reply reviewed</h2>
+                          <p>
+                            {formatDateTime(item.providerLifecycle.latestReviewResolvedAt)}
+                            {item.providerLifecycle.latestReviewResolvedBy
+                              ? ` | ${item.providerLifecycle.latestReviewResolvedBy}`
+                              : ""}
+                            {item.providerLifecycle.latestReviewOutcome
+                              ? ` | ${formatPrescriberResolutionLabel(item.providerLifecycle.latestReviewOutcome)}`
+                              : ""}
+                          </p>
+                        </article>
+                      ) : null}
+                      <article className="timelineItem">
+                        <h2>Current next step</h2>
+                        <p>{buildProviderNextStepLabel(item)}</p>
+                      </article>
+                    </div>
+                  ) : null}
+                  {buildProviderCoordinationNote(item) ? (
+                    <p className="mutedCopy">{buildProviderCoordinationNote(item)}</p>
                   ) : null}
                 </div>
               ) : null}
@@ -1856,6 +2234,21 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                   ) : null}
                 </div>
               ) : null}
+              {item.prescription.shipmentProgress ? (
+                <div className="handoffPanel">
+                  <p className="eyebrow">Shipment progress</p>
+                  <p className="handoffNote">{formatShipmentProgressLabel(item.prescription.shipmentProgress)}</p>
+                  <p className="mutedCopy">
+                    Updated{" "}
+                    {formatDateTime(
+                      item.prescription.shipmentProgressUpdatedAt ??
+                        item.prescription.shippedAt ??
+                        item.prescription.createdAt
+                    )}
+                    {item.prescription.deliveredAt ? ` | delivered ${formatDateTime(item.prescription.deliveredAt)}` : ""}
+                  </p>
+                </div>
+              ) : null}
               {(item.recentCarrierOutreachAttempts?.length ?? 0) > 0 ? (
                 <div className="handoffPanel">
                   <p className="eyebrow">Recent carrier outreach</p>
@@ -1918,6 +2311,38 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
               {canUpdatePrescriptionStatus &&
               canManagePrescription(session.role, session.username, item.prescription.assignedPharmacistUsername) ? (
                 <>
+                  {item.prescription.refillRequestStatus === "requested" ? (
+                    <form action={reviewRefillRequestAction} className="queueForm">
+                      <input type="hidden" name="prescriptionId" value={item.prescription.id} />
+                      <button type="submit" className="secondary">Mark refill reviewed</button>
+                    </form>
+                  ) : null}
+                  {item.prescription.status === "shipped" ? (
+                    <form action={updateShipmentProgressAction} className="queueForm">
+                      <input type="hidden" name="prescriptionId" value={item.prescription.id} />
+                      <label>
+                        Shipment progress
+                        <select
+                          name="shipmentProgress"
+                          defaultValue={item.prescription.shipmentProgress ?? "label_created"}
+                        >
+                          <option value="label_created">label created</option>
+                          <option value="in_transit">in transit</option>
+                          <option value="out_for_delivery">out for delivery</option>
+                          <option value="delivered">delivered</option>
+                        </select>
+                      </label>
+                      <label>
+                        Shipment update note
+                        <textarea
+                          name="note"
+                          rows={2}
+                          placeholder="Optional delivery note for the patient timeline."
+                        />
+                      </label>
+                      <button type="submit" className="secondary">Save shipment progress</button>
+                    </form>
+                  ) : null}
                   {(item.prescription.workflowStateReason === "patient_response" || item.patientResponseFollowUp) ? (
                     <>
                       <form action={logOutreachAttemptAction} className="queueForm">
@@ -2059,6 +2484,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                             placeholder="Describe the payer outcome and what can happen next."
                           />
                         </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("insurance")}
+                          />
+                        </label>
                         <button type="submit" className="secondary">Save coverage outcome</button>
                       </form>
                     </>
@@ -2146,6 +2579,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                             placeholder="Describe the prescriber response and what can happen next."
                           />
                         </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("prescriber")}
+                          />
+                        </label>
                         <button type="submit" className="secondary">Save prescriber outcome</button>
                       </form>
                     </>
@@ -2231,6 +2672,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                             name="note"
                             rows={2}
                             placeholder="Describe the stock outcome and next operational step."
+                          />
+                        </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("inventory")}
                           />
                         </label>
                         <button type="submit" className="secondary">Save inventory outcome</button>
@@ -2328,6 +2777,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                             placeholder="Describe the confirmed delivery or pickup coordination outcome."
                           />
                         </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("scheduling")}
+                          />
+                        </label>
                         <button type="submit" className="secondary">Save scheduling outcome</button>
                       </form>
                     </>
@@ -2407,6 +2864,14 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                           Shipment resolution note
                           <textarea name="note" rows={2} placeholder="Describe the delivery recovery outcome and next operational step." />
                         </label>
+                        <label>
+                          Patient-facing ask
+                          <textarea
+                            name="patientFacingAsk"
+                            rows={2}
+                            placeholder={buildPatientAskPlaceholder("shipment")}
+                          />
+                        </label>
                         <button type="submit" className="secondary">Save shipment outcome</button>
                       </form>
                     </>
@@ -2435,11 +2900,11 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
 
       <section className="panel">
         <p className="eyebrow">Operational Inbox</p>
-        <h2>Handoffs and patient replies sent to your inbox</h2>
+        <h2>Handoffs and reply alerts sent to your inbox</h2>
         <p className="mutedCopy">
           {unreadOperationalAlerts.length > 0
             ? `${unreadOperationalAlerts.length} unread operational alert${unreadOperationalAlerts.length === 1 ? "" : "s"} still need attention.`
-            : "All active handoff and patient-reply alerts have been opened or cleared."}
+            : "All active handoff, patient-reply, and provider-reply alerts have been opened or cleared."}
         </p>
         <div className="filterRow">
           <a
@@ -2489,7 +2954,10 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
                     <input type="hidden" name="prescriptionId" value={notification.relatedPrescriptionId ?? ""} />
                     <input type="hidden" name="sourceEventType" value={notification.sourceEventType} />
                     <button type="submit" className="secondary alertLink">
-                      {notification.sourceEventType === "prescription.patient_responded" ? "Open prescription" : "Open handoff"}
+                      {notification.sourceEventType === "prescription.patient_responded" ||
+                      notification.sourceEventType === "prescription.provider_responded"
+                        ? "Open prescription"
+                        : "Open handoff"}
                     </button>
                   </form>
                   <form action={dismissInternalAlert}>
@@ -2504,8 +2972,8 @@ export default async function PharmacistPage({ searchParams }: PharmacistPagePro
               <h2>{alertView === "unread" ? "No unread operational alerts" : "No operational alerts yet"}</h2>
               <p>
                 {alertView === "unread"
-                  ? "Unread handoff and patient-reply alerts will appear here until they are opened or dismissed."
-                  : "Reassigned prescriptions and patient replies will create direct operational alerts for the receiving pharmacist here."}
+                  ? "Unread handoff, patient-reply, and provider-reply alerts will appear here until they are opened or dismissed."
+                  : "Reassigned prescriptions plus patient and provider replies will create direct operational alerts for the receiving pharmacist here."}
               </p>
             </article>
           )}

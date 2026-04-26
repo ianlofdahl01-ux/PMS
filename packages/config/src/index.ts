@@ -213,6 +213,11 @@ export const appConfig = {
   pharmacistPassword: process.env.PHARMACIST_PASSWORD ?? "changeme",
   pharmacistSessionSecret: process.env.PHARMACIST_SESSION_SECRET ?? "development-secret",
   pharmacistDisplayName: process.env.PHARMACIST_DISPLAY_NAME ?? "Default Pharmacist",
+  providerStatusSecret:
+    process.env.PROVIDER_STATUS_SECRET ??
+    process.env.PHARMACIST_SESSION_SECRET ??
+    "development-secret",
+  providerStatusLinkTtlHours: Number(process.env.PROVIDER_STATUS_LINK_TTL_HOURS ?? "168"),
   notificationWebhookSecret: process.env.NOTIFICATION_WEBHOOK_SECRET ?? "",
   notificationMaxAttempts: Number(process.env.NOTIFICATION_MAX_ATTEMPTS ?? "3"),
   notificationRetryDelayMs: Number(process.env.NOTIFICATION_RETRY_DELAY_MS ?? "300000"),

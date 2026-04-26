@@ -7,6 +7,6 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --experimental-strip-types app/pharmacist/feedback.test.mjs && node --experimental-strip-types app/admin/feedback.test.mjs && node --experimental-strip-types app/admin/queue-filter.test.mjs"
+    "test": "node --experimental-strip-types app/pharmacist/feedback.test.mjs && node --experimental-strip-types app/admin/feedback.test.mjs && node --experimental-strip-types app/admin/queue-filter.test.mjs && node --experimental-strip-types app/admin/auth-history.test.mjs && node --experimental-strip-types app/status/feedback.test.mjs && node --experimental-strip-types app/status/timeline.test.mjs && node --experimental-strip-types app/status/action-required.test.mjs"
   }
 }

@@ -6,7 +6,7 @@ const username = process.env.PHARMACIST_USERNAME ?? "pharmacist";
 const password = process.env.PHARMACIST_PASSWORD ?? "changeme";
 const sessionCookieName = "pharmacy_pharmacist_session";
 const retryableErrorCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"]);
-const retryableStatusCodes = new Set([502, 503, 504]);
+const retryableStatusCodes = new Set([500, 502, 503, 504]);
 
 function isRetryableFetchError(error) {
   const code = error?.cause?.code ?? error?.code;
@@ -88,6 +88,32 @@ async function getAdminHtml(token, query = "") {
       Cookie: `${sessionCookieName}=${token}`
     }
   });
+}
+
+async function waitForAdminReady(token, attempts = 20) {
+  let lastDetail = "admin page was not ready";
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(`${webBaseUrl}/admin`, {
+        headers: {
+          Cookie: `${sessionCookieName}=${token}`
+        }
+      });
+
+      if (response.ok) {
+        return;
+      }
+
+      lastDetail = `${response.status} ${await response.text()}`;
+    } catch (error) {
+      lastDetail = error instanceof Error ? error.message : String(error);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, Math.min(3000, attempt * 500)));
+  }
+
+  throw new Error(`Admin page did not become ready: ${lastDetail}`);
 }
 
 function getInviteActionId(html) {
@@ -788,6 +814,7 @@ async function run(name, fn) {
 }
 
 const token = await login();
+await waitForAdminReady(token);
 
 await run("authenticated admin dashboard renders", async () => {
   const html = await getAdminHtml(token);

@@ -9,6 +9,7 @@ import type {
   PrescriberResolution,
   PrescriptionRecord,
   PrescriptionStatus,
+  ShipmentProgress,
   PrescriptionWorkflowReason,
   PrescriptionWorkflowState,
   ShipmentIssueSubtype,
@@ -22,17 +23,49 @@ function buildPrescriptionId() {
   return `rx_${Date.now()}`;
 }
 
+function normalizeSourceMetadata(input: CreatePrescriptionInput["sourceMetadata"], createdAt: string) {
+  if (!input) {
+    return undefined;
+  }
+
+  return {
+    originatorRole: input.originatorRole,
+    sourceChannel: input.sourceChannel,
+    receivedAt: input.receivedAt || createdAt,
+    sourceLabel: input.sourceLabel?.trim() || undefined,
+    externalReferenceId: input.externalReferenceId?.trim() || undefined,
+    receivedBy: input.receivedBy?.trim() || undefined,
+    prescriber: input.prescriber
+      ? {
+          prescriberName: input.prescriber.prescriberName.trim(),
+          practiceName: input.prescriber.practiceName?.trim() || undefined,
+          npi: input.prescriber.npi?.trim() || undefined,
+          email: input.prescriber.email?.trim().toLowerCase() || undefined,
+          phone: input.prescriber.phone?.trim() || undefined,
+          fax: input.prescriber.fax?.trim() || undefined,
+          ehrMailbox: input.prescriber.ehrMailbox?.trim() || undefined
+        }
+      : undefined
+  };
+}
+
 export async function createPrescription(input: CreatePrescriptionInput): Promise<PrescriptionRecord> {
+  const createdAt = new Date().toISOString();
   const prescription: PrescriptionRecord = {
     id: buildPrescriptionId(),
     patientId: input.patientId,
     medicationName: input.medicationName.trim(),
     quantity: input.quantity,
     status: "received",
-    createdAt: new Date().toISOString(),
+    createdAt,
     notes: input.notes.trim(),
+    sourceMetadata: normalizeSourceMetadata(input.sourceMetadata, createdAt),
     workflowState: "pending",
+    shipmentProgress: undefined,
+    shipmentProgressUpdatedAt: undefined,
+    deliveredAt: undefined,
     insuranceIssueSubtype: undefined,
+    patientFacingAsk: undefined,
     insuranceResolution: undefined,
     insuranceResolutionNote: undefined,
     insuranceResolvedAt: undefined,
@@ -60,7 +93,13 @@ export async function createPrescription(input: CreatePrescriptionInput): Promis
     outreachResolution: undefined,
     outreachResolutionNote: undefined,
     outreachResolvedAt: undefined,
-    outreachResolvedBy: undefined
+    outreachResolvedBy: undefined,
+    refillRequestStatus: undefined,
+    refillRequestedAt: undefined,
+    refillRequestedQuantity: undefined,
+    refillRequestNote: undefined,
+    refillReviewedAt: undefined,
+    refillReviewedBy: undefined
   };
 
   const prescriptions = await readPrescriptions();
@@ -110,7 +149,31 @@ export async function updatePrescriptionStatus(
 
   if (status === "shipped") {
     prescription.shippedAt = new Date().toISOString();
+    prescription.shipmentProgress = prescription.shipmentProgress ?? "label_created";
+    prescription.shipmentProgressUpdatedAt = new Date().toISOString();
   }
+
+  await writePrescriptions(prescriptions);
+  return prescription;
+}
+
+export async function updatePrescriptionShipmentProgress(
+  prescriptionId: string,
+  input: {
+    shipmentProgress: ShipmentProgress;
+    updatedAt: string;
+  }
+): Promise<PrescriptionRecord | null> {
+  const prescriptions = await readPrescriptions();
+  const prescription = prescriptions.find((item) => item.id === prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  prescription.shipmentProgress = input.shipmentProgress;
+  prescription.shipmentProgressUpdatedAt = input.updatedAt;
+  prescription.deliveredAt = input.shipmentProgress === "delivered" ? input.updatedAt : undefined;
 
   await writePrescriptions(prescriptions);
   return prescription;
@@ -143,6 +206,7 @@ export async function updatePrescriptionWorkflow(
     schedulingFulfillmentIssueSubtype?: SchedulingFulfillmentIssueSubtype;
     shipmentIssueSubtype?: ShipmentIssueSubtype;
     note?: string;
+    patientFacingAsk?: string;
     updatedBy: string;
     snoozedUntil?: string;
   }
@@ -157,6 +221,11 @@ export async function updatePrescriptionWorkflow(
   prescription.workflowState = input.workflowState;
   prescription.workflowStateReason = input.reason;
   prescription.workflowStateNote = input.note;
+  if (Object.prototype.hasOwnProperty.call(input, "patientFacingAsk")) {
+    prescription.patientFacingAsk = input.patientFacingAsk?.trim() || undefined;
+  } else if (input.workflowState !== "paused" && input.workflowState !== "blocked") {
+    prescription.patientFacingAsk = undefined;
+  }
   prescription.workflowStateUpdatedAt = new Date().toISOString();
   prescription.workflowStateUpdatedBy = input.updatedBy;
   prescription.snoozedUntil = input.workflowState === "paused" ? input.snoozedUntil : undefined;
@@ -329,6 +398,35 @@ export async function updatePrescriptionShipmentResolution(
   prescription.shipmentResolutionNote = input.note;
   prescription.shipmentResolvedAt = input.resolvedAt;
   prescription.shipmentResolvedBy = input.resolvedBy;
+
+  await writePrescriptions(prescriptions);
+  return prescription;
+}
+
+export async function updatePrescriptionRefillRequest(
+  prescriptionId: string,
+  input: {
+    status?: PrescriptionRecord["refillRequestStatus"];
+    requestedAt?: string;
+    requestedQuantity?: number;
+    requestNote?: string;
+    reviewedAt?: string;
+    reviewedBy?: string;
+  }
+): Promise<PrescriptionRecord | null> {
+  const prescriptions = await readPrescriptions();
+  const prescription = prescriptions.find((item) => item.id === prescriptionId);
+
+  if (!prescription) {
+    return null;
+  }
+
+  prescription.refillRequestStatus = input.status;
+  prescription.refillRequestedAt = input.requestedAt;
+  prescription.refillRequestedQuantity = input.requestedQuantity;
+  prescription.refillRequestNote = input.requestNote;
+  prescription.refillReviewedAt = input.reviewedAt;
+  prescription.refillReviewedBy = input.reviewedBy;
 
   await writePrescriptions(prescriptions);
   return prescription;

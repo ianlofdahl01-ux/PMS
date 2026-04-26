@@ -95,6 +95,17 @@ function buildDefaultSnoozeTime() {
   return new Date(date.getTime() - timezoneOffsetMs).toISOString().slice(0, 16);
 }
 
+function buildPatientAskPlaceholder(reason: PrescriptionWorkflowReason | "") {
+  switch (reason) {
+    case "patient_response":
+      return "Example: Confirm your delivery address, callback number, or any other detail the team requested.";
+    case "payment_outreach":
+      return "Example: Ask the patient to confirm card, billing, or payment callback details.";
+    default:
+      return "Example: Enter the exact patient-facing ask that should appear on the status page.";
+  }
+}
+
 export function PharmacistWorkflowForm({ prescription }: PharmacistWorkflowFormProps) {
   const [actionState, formAction] = useActionState(updatePrescriptionWorkflow, {});
   const [workflowState, setWorkflowState] = useState<PrescriptionWorkflowState>(prescription.workflowState ?? "pending");
@@ -116,6 +127,7 @@ export function PharmacistWorkflowForm({ prescription }: PharmacistWorkflowFormP
     (prescription.shipmentIssueSubtype as ShipmentIssueSubtype | undefined) ?? ""
   );
   const [note, setNote] = useState(prescription.workflowStateNote ?? "");
+  const [patientFacingAsk, setPatientFacingAsk] = useState(prescription.patientFacingAsk ?? "");
   const [snoozedUntil, setSnoozedUntil] = useState(
     prescription.snoozedUntil ? prescription.snoozedUntil.slice(0, 16) : buildDefaultSnoozeTime()
   );
@@ -127,6 +139,8 @@ export function PharmacistWorkflowForm({ prescription }: PharmacistWorkflowFormP
   const requiresSchedulingSubtype = requiresReason && reason === "fulfillment_delay";
   const requiresShipmentSubtype = requiresReason && reason === "shipment_exception";
   const requiresSnoozeTime = workflowState === "paused";
+  const requiresPatientFacingAsk =
+    requiresReason && (reason === "patient_response" || reason === "payment_outreach");
   const visibleError = clientError || actionState.error;
 
   useEffect(() => {
@@ -137,6 +151,7 @@ export function PharmacistWorkflowForm({ prescription }: PharmacistWorkflowFormP
       setInventoryIssueSubtype("");
       setSchedulingFulfillmentIssueSubtype("");
       setShipmentIssueSubtype("");
+      setPatientFacingAsk("");
       if (workflowState === "pending" || workflowState === "in_progress") {
         setNote("");
       }
@@ -184,6 +199,10 @@ export function PharmacistWorkflowForm({ prescription }: PharmacistWorkflowFormP
 
         if (requiresSnoozeTime && !snoozedUntil.trim()) {
           errors.push("choose when to resume");
+        }
+
+        if (requiresPatientFacingAsk && !patientFacingAsk.trim()) {
+          errors.push("enter the patient-facing ask");
         }
 
         if (errors.length > 0) {
@@ -326,6 +345,17 @@ export function PharmacistWorkflowForm({ prescription }: PharmacistWorkflowFormP
               ? "Optional note about what you're working now."
               : "Required when snoozing or escalating a blocker."
           }
+        />
+      </label>
+      <label>
+        Patient-facing ask
+        <textarea
+          name="patientFacingAsk"
+          rows={2}
+          value={patientFacingAsk}
+          onChange={(event) => setPatientFacingAsk(event.target.value)}
+          readOnly={!requiresPatientFacingAsk}
+          placeholder={buildPatientAskPlaceholder(reason)}
         />
       </label>
       <label>

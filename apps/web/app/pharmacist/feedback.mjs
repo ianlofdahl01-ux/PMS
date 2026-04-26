@@ -67,6 +67,8 @@ export function formatPharmacistSuccessMessage(
       return `${target} prescriber outreach attempt was logged.`;
     case "prescriber_resolved":
       return `${target} prescriber workflow was resolved.`;
+    case "provider_reply_reviewed":
+      return `${target} provider reply was reviewed and the pharmacist queue was updated.`;
     case "supplier_outreach_logged":
       return `${target} supplier outreach attempt was logged.`;
     case "inventory_resolved":
@@ -133,6 +135,8 @@ export function formatPharmacistErrorMessage(
       return appendPharmacistErrorDetail(`${target} prescriber outreach could not be logged.`, errorDetail);
     case "prescriber_resolved":
       return appendPharmacistErrorDetail(`${target} prescriber workflow could not be resolved.`, errorDetail);
+    case "provider_reply_reviewed":
+      return appendPharmacistErrorDetail(`${target} provider reply could not be marked as reviewed.`, errorDetail);
     case "supplier_outreach_logged":
       return appendPharmacistErrorDetail(`${target} supplier outreach could not be logged.`, errorDetail);
     case "inventory_resolved":

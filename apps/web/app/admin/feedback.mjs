@@ -90,6 +90,8 @@ export function formatAdminSuccessMessage(
       return `Insurance workflow updated for ${prescriptionId ?? "that prescription"}. The latest coverage outcome is shown below.`;
     case "shipment_resolved":
       return `Shipment workflow updated for ${prescriptionId ?? "that prescription"}. The latest delivery outcome is shown below.`;
+    case "provider_reply_reviewed":
+      return `Provider reply reviewed for ${prescriptionId ?? "that prescription"}. The queue should now reflect the latest follow-up state.`;
     case "thresholds_updated":
       return "Operational alert thresholds were saved.";
     case "workflow_policy_updated":
@@ -171,6 +173,8 @@ export function formatAdminErrorMessage(
       return appendAdminErrorDetail("The carrier outreach attempt could not be logged.", detail);
     case "shipment_resolved":
       return appendAdminErrorDetail("The shipment workflow could not be resolved.", detail);
+    case "provider_reply_reviewed":
+      return appendAdminErrorDetail("The provider reply could not be marked as reviewed.", detail);
     case "thresholds_updated":
       return appendAdminErrorDetail("Operational alert thresholds could not be saved.", detail);
     case "workflow_policy_updated":
